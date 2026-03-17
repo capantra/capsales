@@ -1,0 +1,400 @@
+<%- include('partials/header') %>
+
+<!-- EMPLOYEE SUMMARY -->
+<div class="card">
+  <h1 class="page-title">
+    Employee Overview
+  </h1>
+  <p style="font-size:0.9rem; color:#9ca3af; margin-top:0.25rem;">
+    Performance and profile for
+    <strong><%= user.legal_name || user.email || 'Employee' %></strong>.
+  </p>
+
+  <% if (kpiError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= kpiError %></div>
+  <% } %>
+  <% if (kpiSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#bbf7d0; font-size:0.9rem;">
+      <%= kpiSuccess %>
+    </div>
+  <% } %>
+  <% if (statusError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= statusError %></div>
+  <% } %>
+  <% if (statusSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#bbf7d0; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <div style="margin-top:1rem; padding:0.85rem; border:1px solid rgba(55,65,81,0.7); border-radius:0.65rem; background:rgba(15,23,42,0.55);">
+    <h3 style="margin:0 0 0.6rem 0; font-size:0.95rem; color:#e5e7eb;">Acknowledgements</h3>
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:0.75rem;">
+      <div style="font-size:0.88rem; color:#cbd5e1;">
+        <strong>Raffle Terms:</strong>
+        <span style="color:<%= participantTermsAccepted ? '#22c55e' : '#f97316' %>; font-weight:600;">
+          <%= participantTermsAccepted ? 'Acknowledged' : 'Pending' %>
+        </span>
+        <% if (participantTermsAcceptedAt) { %>
+          <div style="font-size:0.78rem; color:#94a3b8; margin-top:0.15rem;">At: <%= participantTermsAcceptedAt %></div>
+        <% } %>
+        <div style="font-size:0.78rem; color:#94a3b8; margin-top:0.15rem;">Version: <%= participantTermsVersion || '-' %></div>
+      </div>
+
+      <div style="font-size:0.88rem; color:#cbd5e1;">
+        <strong>Commission Terms:</strong>
+        <span style="color:<%= commissionTermsAccepted ? '#22c55e' : '#f97316' %>; font-weight:600;">
+          <%= commissionTermsAccepted ? 'Acknowledged' : 'Pending' %>
+        </span>
+        <% if (commissionTermsAcceptedAt) { %>
+          <div style="font-size:0.78rem; color:#94a3b8; margin-top:0.15rem;">At: <%= commissionTermsAcceptedAt %></div>
+        <% } %>
+        <div style="font-size:0.78rem; color:#94a3b8; margin-top:0.15rem;">Version: <%= commissionTermsVersion || '-' %></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi">
+      <span>Total Sales</span>
+      <strong>$<%= Number(user.total_sales || 0).toFixed(2) %></strong>
+    </div>
+
+    <div class="kpi">
+      <span>Sales Value</span>
+      <strong>$<%= Number(revenue || 0).toFixed(2) %></strong>
+    </div>
+
+    <div class="kpi">
+      <span>Cost</span>
+      <strong>$<%= Number(cost || 0).toFixed(2) %></strong>
+    </div>
+
+    <div class="kpi">
+      <span>Profit</span>
+      <strong>$<%= Number(profit || 0).toFixed(2) %></strong>
+    </div>
+  </div>
+
+  <!-- KPI INDICATORS SUMMARY -->
+  <% if (kpiIndicators && kpiIndicators.length > 0) { %>
+    <div style="margin-top:1rem; padding:1rem; background:rgba(34, 197, 94, 0.08); border:1px solid rgba(34, 197, 94, 0.25); border-radius:0.75rem;">
+      <h3 style="margin:0 0 0.75rem 0; color:#a3f582; font-size:0.95rem;">Active KPI Indicators</h3>
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:0.9rem;">
+        <% kpiIndicators.forEach((kpi) => { %>
+          <div style="background:rgba(15, 23, 42, 0.8); border:1px solid rgba(55, 65, 81, 0.7); border-radius:0.65rem; padding:0.85rem; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+              <div style="flex:1;">
+                <h4 style="margin:0 0 0.4rem 0; color:#38bdf8; font-size:0.9rem; font-weight:600;"><%= kpi.label %></h4>
+                <div style="color:#e5e7eb; margin-bottom:0.4rem;">
+                  <span style="font-size:0.8rem; display:block;"><strong>
+                    <% if (kpi.indicator_type === 'total_dollars') { %>
+                      $<%= Number(kpi.target || 0).toFixed(2) %>
+                    <% } else if (kpi.indicator_type === 'sales_count') { %>
+                      <%= Number(kpi.target || 0).toFixed(0) %> sales
+                    <% } else { %>
+                      <%= Number(kpi.target || 0).toFixed(2) %>
+                    <% } %>
+                  </strong></span>
+                  <% if (kpi.start_date) { %>
+                    <span style="font-size:0.7rem; color:#9ca3af; display:block;">Since: <%= kpi.start_date %></span>
+                  <% } %>
+                </div>
+              </div>
+              <span style="
+                background:<%= kpi.indicator_type === 'total_dollars' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(99, 102, 241, 0.2)' %>;
+                color:<%= kpi.indicator_type === 'total_dollars' ? '#a3f582' : '#818cf8' %>;
+                padding:0.2rem 0.45rem;
+                border-radius:0.4rem;
+                font-size:0.65rem;
+                text-transform:uppercase;
+                font-weight:600;
+                white-space:nowrap;
+              "><%= kpi.indicator_type === 'total_dollars' ? 'Primary' : 'Secondary' %></span>
+            </div>
+            <% if (kpi.indicator_type === 'total_dollars') { %>
+              <%
+                const weeklySales = Number(kpiWeeklySales || 0);
+                const progress = kpi.target > 0 ? Math.min((weeklySales / kpi.target) * 100, 100) : 0;
+                const isOnTarget = weeklySales >= kpi.target && kpi.target > 0;
+              %>
+              <div style="margin-top:0.5rem;">
+                <div style="height:5px; background:rgba(55, 65, 81, 0.6); border-radius:2.5px; overflow:hidden;">
+                  <div style="height:100%; background:<%= isOnTarget ? '#22c55e' : '#f97316' %>; width:<%= progress %>%; transition:all 0.3s ease;"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-top:0.35rem; font-size:0.75rem; color:#9ca3af;">
+                  <span><%= Math.round(progress) %>%</span>
+                  <span style="color:<%= isOnTarget ? '#22c55e' : '#f97316' %>; font-weight:600;"><%= isOnTarget ? '✓ On Target' : '✗ Below Target' %></span>
+                </div>
+              </div>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  <% } else { %>
+    <div style="margin-top:1rem; padding:1rem; background:rgba(55, 65, 81, 0.2); border:1px dashed rgba(55, 65, 81, 0.5); border-radius:0.75rem; color:#9ca3af; font-size:0.9rem;">
+      <strong>No KPI indicators set yet.</strong> Create one in the "KPI Indicators" section below to start tracking performance.
+    </div>
+  <% } %>
+</div>
+
+<!-- EMPLOYEE INFORMATION -->
+<div class="card" style="margin-top:1.5rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h3 style="margin-top:0;">Employee Information</h3>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:flex-end;">
+      <a href="/admin/users/<%= user.id %>/edit">
+        <button class="btn" type="button">Edit Employee</button>
+      </a>
+
+      <% if (!user.is_terminated) { %>
+        <form method="POST" action="/admin/users/<%= user.id %>/status" style="margin:0;">
+          <input type="hidden" name="action" value="terminate" />
+          <button
+            type="submit"
+            class="btn secondary"
+            style="background:rgba(245, 158, 11, 0.18); color:#fbbf24; border:1px solid rgba(245, 158, 11, 0.4);"
+            onclick="return confirm('Mark this employee as terminated? They will no longer appear as active and will be blocked from login.');"
+          >
+            Mark as Terminated
+          </button>
+        </form>
+      <% } %>
+
+      <form method="POST" action="/admin/users/<%= user.id %>/delete" style="margin:0;">
+        <button
+          type="submit"
+          class="btn secondary"
+          style="background:rgba(239, 68, 68, 0.18); color:#fca5a5; border:1px solid rgba(239, 68, 68, 0.45);"
+          onclick="return confirm('Delete this employee permanently? This will remove their profile, login, and related records. This cannot be undone.');"
+        >
+          Delete Employee
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <% if (user.is_terminated) { %>
+    <div style="margin-top:0.75rem; padding:0.65rem 0.85rem; border-radius:0.5rem; border:1px solid rgba(245, 158, 11, 0.4); background:rgba(245, 158, 11, 0.12); color:#fcd34d; font-size:0.88rem;">
+      Employee is marked as terminated
+      <% if (user.terminated_at) { %>
+        on <strong><%= new Date(user.terminated_at).toLocaleDateString() %></strong>
+      <% } %>
+      .
+    </div>
+  <% } %>
+
+  <table>
+    <tbody>
+      <tr>
+        <td data-label="Name"><%= user.legal_name || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Type">
+          <span style="
+            display:inline-flex;
+            align-items:center;
+            padding:0.15rem 0.55rem;
+            border-radius:999px;
+            border:1px solid rgba(55,65,81,0.9);
+            font-size:0.7rem;
+            text-transform:uppercase;
+            letter-spacing:0.08em;
+            color:#4ade80;
+            background:rgba(15,23,42,0.95);
+          ">
+            Employee
+          </span>
+        </td>
+      </tr>
+      <tr>
+        <td data-label="Role"><%= user.sales_role ? user.sales_role.replace(/_/g, ' ') : 'Junior Sales Representative' %></td>
+      </tr>
+      <tr>
+        <td data-label="Team"><%= user.team_name || user.team?.name || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Campaign"><%= user.campaign_name || user.campaign?.name || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Start Date"><%= user.start_date || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Status"><%= user.is_terminated ? 'Terminated' : 'Active' %></td>
+      </tr>
+      <tr>
+        <td data-label="Email"><%= user.email || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Phone"><%= user.phone || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Address"><%= user.address || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Hourly Rate">
+          $<%= Number(user.hourly_rate || 0).toFixed(2) %> / hr
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- KPI INDICATORS (ADMIN) -->
+<div class="card" style="margin-top:1.5rem;">
+  <h3 style="margin-top:0;">KPI Indicators</h3>
+  <p style="font-size:0.8rem; color:#9ca3af; margin-top:0.3rem;">
+    Set multiple KPI targets for this employee. Each KPI has a start date and target threshold.
+    KPI progress is shown on the Admin Dashboard and Leaderboard.
+  </p>
+
+  <!-- Display Existing KPI Indicators -->
+  <% if (kpiIndicators && kpiIndicators.length > 0) { %>
+    <div style="margin-top:1rem;">
+      <h4 style="margin-bottom:0.75rem; color:#e5e7eb; font-size:0.9rem;">Active KPIs</h4>
+      <% kpiIndicators.forEach((kpi) => { %>
+        <div style="background:rgba(15, 23, 42, 0.8); padding:0.85rem; border-radius:0.65rem; margin-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center; border:1px solid rgba(55, 65, 81, 0.6);">
+          <div>
+            <strong style="color:#e5e7eb;"><%= kpi.label %></strong><br />
+            <span style="font-size:0.8rem; color:#9ca3af;">
+              Target: 
+              <% if (kpi.indicator_type === 'total_dollars') { %>
+                $<%= Number(kpi.target || 0).toFixed(2) %>
+              <% } else if (kpi.indicator_type === 'sales_count') { %>
+                <%= Number(kpi.target || 0).toFixed(0) %> sales
+              <% } else { %>
+                <%= Number(kpi.target || 0).toFixed(2) %>
+              <% } %>
+              <% if (kpi.start_date) { %>
+                | Start: <%= kpi.start_date %>
+              <% } %>
+              <% if (kpi.indicator_type) { %>
+                | Type: <%= kpi.indicator_type %>
+              <% } %>
+            </span>
+          </div>
+          <form method="POST" action="/admin/users/<%= user.id %>/kpi" style="margin:0;">
+            <input type="hidden" name="kpi_id" value="<%= kpi.id %>" />
+            <input type="hidden" name="action" value="delete" />
+            <button type="submit" class="btn secondary" style="padding:0.3rem 0.6rem; font-size:0.75rem; background:rgba(248, 113, 113, 0.2); color:#fca5a5; border:1px solid rgba(248, 113, 113, 0.4);">
+              Remove
+            </button>
+          </form>
+        </div>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <p style="margin-top:1rem; color:#9ca3af; font-style:italic;">No KPI indicators set yet.</p>
+  <% } %>
+
+  <!-- Add New KPI Indicator -->
+  <div style="margin-top:1.5rem; padding-top:1.5rem; border-top:1px solid rgba(55, 65, 81, 0.5);">
+    <h4 style="margin-bottom:0.75rem; color:#e5e7eb; font-size:0.9rem;">Add New KPI Indicator</h4>
+    <form method="POST" action="/admin/users/<%= user.id %>/kpi">
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+        <div class="form-group">
+          <label for="kpi_label">KPI Label</label>
+          <input
+            id="kpi_label"
+            name="kpi_label"
+            type="text"
+            placeholder="e.g., Total Sales Target"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="indicator_type">Indicator Type</label>
+          <select id="indicator_type" name="indicator_type" required>
+            <option value="total_dollars">Total Dollars</option>
+            <option value="sales_count">Sales Count</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="kpi_target">Target Amount</label>
+          <input
+            id="kpi_target"
+            name="kpi_target"
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="e.g., 5000.00"
+            required
+          />
+        </div>
+
+        <div class="form-group" style="grid-column: 1 / -1;">
+          <label for="kpi_start_date">Start Date</label>
+          <input
+            id="kpi_start_date"
+            name="kpi_start_date"
+            type="date"
+            value="<%= new Date().toISOString().split('T')[0] %>"
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn" style="margin-top:1rem;">
+        Add KPI Indicator
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- SALES HISTORY (READ-ONLY LINK + TABLE) -->
+<div class="card" style="margin-top:1.5rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h3 style="margin-top:0;">Sales & Cancellations</h3>
+    <a href="/admin/users/<%= user.id %>/sales">
+      <button class="btn">Manage Sales Entries</button>
+    </a>
+  </div>
+
+  <table style="margin-top:0.75rem;">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Type</th>
+        <th>Applied To</th>
+        <th>Amount</th>
+        <th>Note</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!sales || sales.length === 0) { %>
+        <tr>
+          <td colspan="5" style="text-align:center;">No sales entries yet.</td>
+        </tr>
+      <% } else { %>
+        <% sales.forEach(s => { %>
+          <tr>
+            <td data-label="Date"><%= s.date %></td>
+            <td data-label="Type" style="text-transform:capitalize;"><%= s.type %></td>
+            <td data-label="Applied To">
+              <% if (s.type === 'sale') { %>
+                Sales
+              <% } else if (s.applied_to === 'bond') { %>
+                Bond
+              <% } else { %>
+                Sales
+              <% } %>
+            </td>
+            <td data-label="Amount">
+              <% if (s.type === 'cancellation') { %>
+                -$<%= Number(s.amount || 0).toFixed(2) %>
+              <% } else { %>
+                $<%= Number(s.amount || 0).toFixed(2) %>
+              <% } %>
+            </td>
+            <td data-label="Note"><%= s.note || '' %></td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+
+<%- include('partials/footer') %>

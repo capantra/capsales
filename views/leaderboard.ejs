@@ -1,0 +1,157 @@
+<%- include('partials/header') %>
+
+<% const safeWeekOffset = (typeof weekOffset !== 'undefined' ? weekOffset : 0); %>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1>Leaderboard</h1>
+      <div class="card-header-subtitle">
+        Week: <strong><%= weekStart %></strong> → <strong><%= weekEnd %></strong>
+        <span style="opacity:0.7">•</span>
+        Ranked by weekly total sales.
+      </div>
+    </div>
+    <div class="card-header-actions">
+      <a class="pill-link" href="/leaderboard?weekOffset=<%= safeWeekOffset - 1 %>">← Previous week</a>
+      <a class="pill-link" href="/leaderboard?weekOffset=0">This week</a>
+      <a class="pill-link" href="/leaderboard?weekOffset=<%= safeWeekOffset + 1 %>">Next week →</a>
+
+      <% if (typeof isAdmin !== 'undefined' && isAdmin) { %>
+        <a class="pill-link" href="/leaderboard/export?weekOffset=<%= safeWeekOffset %>" style="border-color: rgba(34, 197, 94, 0.65);">
+          Export CSV
+        </a>
+      <% } %>
+    </div>
+  </div>
+
+  <div style="font-size:0.9rem; color:#9ca3af; margin-top:0.5rem;">
+    <% if (typeof isAdmin !== 'undefined' && isAdmin) { %>
+      You are viewing all users and employees.
+    <% } else if (typeof currentTeamName !== 'undefined' && currentTeamName) { %>
+      You are viewing your team: <strong><%= currentTeamName %></strong>.
+    <% } else { %>
+      You are viewing your own performance in the current week.
+    <% } %>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1.5rem;">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h3>Standings</h3>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+    <table>
+    <thead>
+      <tr>
+        <th>Rank</th>
+        <th>Name</th>
+        <th>Type</th>
+        <th>Team</th>
+        <th>Total Sales</th>
+        <th>Sales Count</th>
+        <th>KPI</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!entries || entries.length === 0) { %>
+        <tr>
+          <td colspan="7" style="text-align:center;">No leaderboard data yet.</td>
+        </tr>
+      <% } else { %>
+        <% entries.forEach((e, idx) => { %>
+          <tr>
+            <td data-label="Rank">
+              <strong><%= idx + 1 %></strong>
+            </td>
+            <td data-label="Name">
+              <a
+                href="/admin/users/<%= e.id %>/view"
+                style="color:#38bdf8; text-decoration:none;"
+              >
+                <%= e.legal_name || e.email || 'Unnamed' %>
+              </a>
+            </td>
+            <td data-label="Type">
+              <% const type = e.employment_type === 'employee' ? 'Employee' : 'User'; %>
+              <span style="
+                display:inline-flex;
+                align-items:center;
+                padding:0.15rem 0.55rem;
+                border-radius:999px;
+                border:1px solid rgba(55,65,81,0.9);
+                font-size:0.7rem;
+                text-transform:uppercase;
+                letter-spacing:0.08em;
+                color:<%= e.employment_type === 'employee' ? '#4ade80' : '#60a5fa' %>;
+                background:rgba(15,23,42,0.95);
+              ">
+                <%= type %>
+              </span>
+            </td>
+            <td data-label="Team"><%= e.team_name || '—' %></td>
+            <td data-label="Total Sales">
+              $<%= (e.total_sales || 0).toFixed(2) %>
+            </td>
+            <td data-label="Sales Count">
+              <%= (e.total_sales_count || 0) %>
+            </td>
+            <td data-label="KPI">
+              <% if (e.kpi_indicators && e.kpi_indicators.length > 0) { %>
+                <div style="font-size:0.7rem; line-height:1.2;">
+                  <% e.kpi_indicators.forEach((kpi, kIdx) => { %>
+                    <div style="margin-bottom:0.1rem;">
+                      <strong style="font-size:0.65rem;"><%= kpi.label %></strong>
+                      <% if (kIdx === 0 || kpi.indicator_type === 'total_dollars') { %>
+                        <div style="margin-top:0.02rem;">
+                          <% if (kpi.indicator_type === 'total_dollars') { %>
+                            $<%= Number(kpi.target || 0).toFixed(2) %>
+                          <% } else if (kpi.indicator_type === 'sales_count') { %>
+                            <%= Number(kpi.target || 0).toFixed(0) %> sales
+                          <% } else { %>
+                            <%= Number(kpi.target || 0).toFixed(2) %>
+                          <% } %>
+                          <% if (typeof kpi.progress === 'number' && !isNaN(kpi.progress)) { %>
+                            (<%= Math.round(kpi.progress) %>%)
+                          <% } %>
+                        </div>
+                        <%
+                          const onOrAbove = kpi.onOrAbove;
+                          const statusColor = onOrAbove ? '#22c55e' : '#f97316';
+                          const statusText = onOrAbove ? 'On / Above' : 'Below';
+                        %>
+                        <span style="
+                          display:inline-flex;
+                          align-items:center;
+                          padding:0.08rem 0.3rem;
+                          border-radius:999px;
+                          border:1px solid rgba(55,65,81,0.9);
+                          font-size:0.6rem;
+                          text-transform:uppercase;
+                          letter-spacing:0.05em;
+                          color:<%= statusColor %>;
+                          background:rgba(15,23,42,0.95);
+                          margin-top:0.02rem;
+                        ">
+                          <%= statusText %>
+                        </span>
+                      <% } %>
+                    </div>
+                  <% }) %>
+                </div>
+              <% } else { %>
+                <span style="color:#6b7280; font-size:0.7rem;">No KPI set</span>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

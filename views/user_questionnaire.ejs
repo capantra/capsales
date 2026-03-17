@@ -1,0 +1,205 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">End-of-Shift Questionnaire</h1>
+  <% let existingResponsesJson = {}; %>
+  <% try { existingResponsesJson = existingResponse && existingResponse.responses ? JSON.parse(existingResponse.responses) : {}; } catch (_) { existingResponsesJson = {}; } %>
+  <% const existingSalesValue = Number((existingResponsesJson && (existingResponsesJson.sales_value || (existingResponsesJson.__resolved_metrics && existingResponsesJson.__resolved_metrics.salesValue))) || 0); %>
+
+  <% if (success) { %>
+    <div class="success-banner" style="margin-bottom:1rem;">Questionnaire submitted successfully.</div>
+  <% } %>
+  <% if (error) { %>
+    <div class="error" style="margin-bottom:1rem;"><%= error === '1' ? 'Failed to submit questionnaire. Please try again.' : error %></div>
+  <% } %>
+
+  <% if (hasSubmittedToday) { %>
+    <div class="success-banner" style="margin-bottom:1.5rem;">
+      <strong>✓ Submitted Today</strong>
+      <div>You've already submitted your end-of-shift questionnaire for today. Thank you!</div>
+    </div>
+
+    <div style="padding:1.25rem; border-radius:8px; border:1px solid rgba(51, 65, 85, 0.8); background:rgba(15, 23, 42, 0.8);">
+      <p><strong>Date:</strong> <%= new Date(existingResponse.submission_date).toLocaleDateString() %></p>
+      <p><strong>Number of Sales:</strong> <%= existingResponse.total_stops || 0 %></p>
+      <p><strong>Sales Value:</strong> $<%= existingSalesValue.toFixed(2) %></p>
+      <p><strong>Hours Worked:</strong> <%= existingResponse.hours_worked || 0 %> hours</p>
+      <% if (existingResponse.notes) { %>
+        <p><strong>Notes:</strong> <%= existingResponse.notes %></p>
+      <% } %>
+    </div>
+
+    <div style="margin-top:1.5rem;">
+      <a href="/leaderboard" class="btn btn-primary">View Leaderboard</a>
+      <a href="/my-account" class="btn btn-secondary">My Account</a>
+    </div>
+
+  <% } else { %>
+    <% if (templates.length === 0) { %>
+      <div style="padding:2rem; text-align:center; border-radius:8px; border:1px solid rgba(51, 65, 85, 0.8); background:rgba(15, 23, 42, 0.75);">
+        <p class="muted">No questionnaire template is currently available. Please contact your administrator.</p>
+      </div>
+    <% } else { %>
+      <% const template = templates[0]; %>
+      <div style="padding:1rem; border-radius:8px; border:1px solid rgba(56, 189, 248, 0.4); background:rgba(14, 116, 144, 0.15); margin-bottom:1.5rem;">
+        <p style="margin:0; color:#bae6fd;">
+          <strong>⏰ Reminder:</strong> Please complete this form at the end of your shift today.
+        </p>
+      </div>
+
+          <form method="POST" action="/my-questionnaire/submit">
+            <input type="hidden" name="template_id" value="<%= template.id %>" />
+
+            <h3 style="margin-bottom:1rem;">Standard Information</h3>
+            
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="total_stops">Number of Sales Today *</label>
+                <input
+                  type="number"
+                  id="total_stops"
+                  name="total_stops"
+                  min="0"
+                  required
+                  placeholder="Enter number of sales"
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="sales_value">Sales Value Today *</label>
+                <input
+                  type="number"
+                  id="sales_value"
+                  name="sales_value"
+                  min="0"
+                  step="0.01"
+                  required
+                  placeholder="e.g. 500.00"
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="hours_worked">Hours Worked *</label>
+                <input
+                  type="number"
+                  id="hours_worked"
+                  name="hours_worked"
+                  min="0"
+                  step="0.1"
+                  required
+                  value="6.5"
+                  readonly
+                />
+              </div>
+
+              <div class="form-group" style="grid-column: span 2;">
+                <label for="notes">General Notes</label>
+                <textarea
+                  id="notes"
+                  name="notes"
+                  rows="3"
+                  placeholder="Any additional comments about your day..."
+                ></textarea>
+              </div>
+            </div>
+
+            <% if (template.questions) { %>
+              <% 
+                let questions = [];
+                if (Array.isArray(template.questions)) {
+                  questions = template.questions;
+                } else {
+                  try {
+                    const parsed = JSON.parse(template.questions);
+                    questions = Array.isArray(parsed) ? parsed : [];
+                  } catch (_) {
+                    questions = [];
+                  }
+                }
+              %>
+              <% if (questions.length > 0) { %>
+                <h3 style="margin-top:2rem; margin-bottom:1rem;">Additional Questions</h3>
+                
+                <div class="form-grid">
+                  <% questions.forEach((question, idx) => { %>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="q_<%= idx %>">
+                        <%= question.text %>
+                        <% if (question.required) { %> *<% } %>
+                      </label>
+                      
+                      <% if (question.type === 'text') { %>
+                        <input
+                          type="text"
+                          id="q_<%= idx %>"
+                          name="question_<%= idx %>"
+                          <%= question.required ? 'required' : '' %>
+                        />
+                      <% } else if (question.type === 'number') { %>
+                        <input
+                          type="number"
+                          id="q_<%= idx %>"
+                          name="question_<%= idx %>"
+                          <%= question.required ? 'required' : '' %>
+                        />
+                      <% } else if (question.type === 'textarea') { %>
+                        <textarea
+                          id="q_<%= idx %>"
+                          name="question_<%= idx %>"
+                          rows="4"
+                          <%= question.required ? 'required' : '' %>
+                        ></textarea>
+                      <% } else if (question.type === 'select') { %>
+                        <select
+                          id="q_<%= idx %>"
+                          name="question_<%= idx %>"
+                          <%= question.required ? 'required' : '' %>
+                        >
+                          <option value="">-- Select --</option>
+                          <% (question.options || []).forEach((opt) => { %>
+                            <option value="<%= opt %>"><%= opt %></option>
+                          <% }); %>
+                        </select>
+                      <% } else if (question.type === 'radio') { %>
+                        <div>
+                          <% (question.options || []).forEach((opt) => { %>
+                            <label style="display:block; margin-bottom:0.5rem;">
+                              <input
+                                type="radio"
+                                name="question_<%= idx %>"
+                                value="<%= opt %>"
+                                <%= question.required ? 'required' : '' %>
+                              />
+                              <%= opt %>
+                            </label>
+                          <% }); %>
+                        </div>
+                      <% } else if (question.type === 'checkbox') { %>
+                        <div>
+                          <% (question.options || []).forEach((opt, optIdx) => { %>
+                            <label style="display:block; margin-bottom:0.5rem;">
+                              <input
+                                type="checkbox"
+                                name="question_<%= idx %>_<%= optIdx %>"
+                                value="<%= opt %>"
+                              />
+                              <%= opt %>
+                            </label>
+                          <% }); %>
+                        </div>
+                      <% } %>
+                    </div>
+                  <% }); %>
+                </div>
+              <% } %>
+            <% } %>
+
+        <div style="margin-top:2rem;">
+          <button type="submit" class="btn btn-primary btn-lg">Submit Questionnaire</button>
+        </div>
+      </form>
+    <% } %>
+  <% } %>
+</div>
+
+<%- include('partials/footer') %>

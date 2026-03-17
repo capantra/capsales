@@ -1,0 +1,165 @@
+<div class="commission-terms-ack" data-commission-terms-ack>
+  <button type="button" class="btn" data-commission-terms-open>Open Full Commission Terms & Conditions</button>
+
+  <div class="raffle-terms-modal" data-commission-terms-modal hidden>
+    <div class="raffle-terms-dialog" role="dialog" aria-modal="true" aria-labelledby="commissionTermsTitle">
+      <div class="raffle-terms-header">
+        <h3 id="commissionTermsTitle">Commissions Structure Terms & Conditions</h3>
+        <button type="button" class="raffle-terms-close" data-commission-terms-close aria-label="Close terms">✕</button>
+      </div>
+
+      <div class="raffle-terms-body" data-commission-terms-scroll tabindex="0">
+        <p><strong>Version:</strong> v1.0<br /><strong>Effective Date:</strong> 12 March 2026</p>
+
+        <p>
+          These commission terms define how employee commissions are calculated and included in payroll costing.
+          By agreeing below, you confirm you have read and understood this structure.
+        </p>
+
+        <h4>1) Eligible Roles</h4>
+        <ol>
+          <li>Commissions apply to Junior Sales Representative and Senior Sales Representative roles.</li>
+          <li>Team Leader and Manager roles do not receive sales commissions under this structure.</li>
+          <li>Your assigned role in the platform controls commission eligibility.</li>
+        </ol>
+
+        <h4>2) Weekly Commission Tiers</h4>
+        <p>Weekly payable sales are assessed against these multipliers:</p>
+        <ul>
+          <li>350 to 400: x1.00</li>
+          <li>401 to 450: x1.25</li>
+          <li>451 to 500: x1.50</li>
+          <li>501 to 550: x1.75</li>
+          <li>551 and above: x2.00</li>
+        </ul>
+
+        <h4>3) Fortnight Forfeiture Rule</h4>
+        <ol>
+          <li>Weekly payable sales below 200 in either week forfeits commission for that fortnight pair.</li>
+          <li>Where a forfeiture applies, both weeks in that fortnight are treated as non-payable for commission.</li>
+        </ol>
+
+        <h4>4) Superannuation Treatment</h4>
+        <ol>
+          <li>Commission amounts are stored and costed as super-inclusive values.</li>
+          <li>Ex-super reporting may be shown as inclusive commission divided by 1.12.</li>
+        </ol>
+
+        <h4>5) Operational Notes</h4>
+        <ol>
+          <li>Payable sales are based on net validated sales after cancellations.</li>
+          <li>The business may adjust policy versions, with re-acknowledgement required for newer terms.</li>
+        </ol>
+
+        <h4>6) Acceptance Statement</h4>
+        <p>
+          By ticking the checkbox and submitting, you confirm acceptance of this commission structure and payroll treatment.
+        </p>
+      </div>
+
+      <form method="POST" action="/my-commission-terms/accept" class="raffle-terms-footer" data-commission-terms-form>
+        <input type="hidden" name="redirect_to" value="<%= redirectTo %>" />
+        <label class="raffle-terms-agree">
+          <input type="checkbox" name="acknowledge_terms" value="on" required data-commission-terms-check disabled />
+          I confirm I have read the full commission structure terms and conditions and agree to them.
+        </label>
+
+        <div class="raffle-terms-actions">
+          <button type="button" class="btn secondary" data-commission-terms-close>Cancel</button>
+          <button type="submit" class="btn" data-commission-terms-submit disabled>Agree and Continue</button>
+        </div>
+
+        <p class="raffle-terms-progress" data-commission-terms-progress>
+          Scroll to the bottom to unlock agreement.
+        </p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const root = document.querySelector('[data-commission-terms-ack]');
+    if (!root) return;
+
+    const openButton = root.querySelector('[data-commission-terms-open]');
+    const modal = root.querySelector('[data-commission-terms-modal]');
+    const closeButtons = root.querySelectorAll('[data-commission-terms-close]');
+    const scrollPanel = root.querySelector('[data-commission-terms-scroll]');
+    const agreeCheckbox = root.querySelector('[data-commission-terms-check]');
+    const submitButton = root.querySelector('[data-commission-terms-submit]');
+    const progressLabel = root.querySelector('[data-commission-terms-progress]');
+
+    if (!openButton || !modal || !scrollPanel || !agreeCheckbox || !submitButton || !progressLabel) return;
+
+    function resetAgreementState() {
+      scrollPanel.scrollTop = 0;
+      agreeCheckbox.checked = false;
+      agreeCheckbox.disabled = true;
+      submitButton.disabled = true;
+      progressLabel.textContent = 'Scroll to the bottom to unlock agreement.';
+    }
+
+    function hasReachedBottom() {
+      const remaining = scrollPanel.scrollHeight - scrollPanel.scrollTop - scrollPanel.clientHeight;
+      return remaining <= 4;
+    }
+
+    function updateScrollState() {
+      const reachedBottom = hasReachedBottom();
+      agreeCheckbox.disabled = !reachedBottom;
+
+      if (!reachedBottom) {
+        agreeCheckbox.checked = false;
+        submitButton.disabled = true;
+        progressLabel.textContent = 'Scroll to the bottom to unlock agreement.';
+        return;
+      }
+
+      progressLabel.textContent = 'Bottom reached. Tick the checkbox to confirm agreement.';
+      submitButton.disabled = !agreeCheckbox.checked;
+    }
+
+    function openModal() {
+      modal.hidden = false;
+      document.body.classList.add('terms-modal-open');
+      resetAgreementState();
+      setTimeout(function () {
+        scrollPanel.focus();
+      }, 0);
+    }
+
+    function closeModal() {
+      modal.hidden = true;
+      document.body.classList.remove('terms-modal-open');
+    }
+
+    openButton.addEventListener('click', function () {
+      openModal();
+    });
+
+    closeButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        closeModal();
+      });
+    });
+
+    modal.addEventListener('click', function (event) {
+      if (event.target === modal) {
+        closeModal();
+      }
+    });
+
+    scrollPanel.addEventListener('scroll', updateScrollState);
+
+    agreeCheckbox.addEventListener('change', function () {
+      submitButton.disabled = agreeCheckbox.disabled || !agreeCheckbox.checked;
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !modal.hidden) {
+        closeModal();
+      }
+    });
+  })();
+</script>

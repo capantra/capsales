@@ -1,0 +1,226 @@
+<%- include('partials/header') %>
+
+<!-- CAMPAIGN SUMMARY -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1><%= campaign.name %></h1>
+      <div class="card-header-subtitle">Campaign details, owner, and assigned users.</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi">
+      <span>Multiply</span>
+      <strong>x<%= Number(campaign.campaign_multiply || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Campaign Bond %</span>
+      <strong><%= Number(campaign.campaign_bond_percentage || 0).toFixed(2) %>%</strong>
+    </div>
+    <div class="kpi">
+      <span>Start Date</span>
+      <strong><%= campaign.start_date || '—' %></strong>
+    </div>
+    <div class="kpi">
+      <span>End Date</span>
+      <strong><%= campaign.end_date || '—' %></strong>
+    </div>
+  </div>
+</div>
+
+<!-- OWNER INFORMATION -->
+<div class="card" style="margin-top:1.5rem;">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h3>Campaign Owner</h3>
+    </div>
+  </div>
+  <div class="table-wrapper">
+  <table>
+    <tbody>
+      <tr>
+        <td data-label="Business Name">
+          <%= campaign.owner_business_name || '—' %>
+        </td>
+      </tr>
+      <tr>
+        <td data-label="Owner Email">
+          <%= campaign.owner_email || '—' %>
+        </td>
+      </tr>
+      <tr>
+        <td data-label="Contract">
+          <% if (campaign.owner_contract_file) { %>
+            <a href="<%= campaign.owner_contract_file %>" target="_blank">
+              View Contract
+            </a>
+          <% } else { %>
+            <span style="color:#9ca3af;">None</span>
+          <% } %>
+        </td>
+      </tr>
+      <tr>
+        <td data-label="Description">
+          <%= campaign.description || '—' %>
+        </td>
+      </tr>
+    </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- TEAMS IN CAMPAIGN -->
+<div class="card" style="margin-top:1.5rem;">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h3>Teams in this Campaign</h3>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Team Name</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!teams || teams.length === 0) { %>
+        <tr>
+          <td colspan="2" style="text-align:center;">No teams assigned to this campaign yet.</td>
+        </tr>
+      <% } else { %>
+        <% teams.forEach(t => { %>
+          <tr>
+            <td data-label="Team Name"><%= t.name %></td>
+            <td data-label="Description"><%= t.description || '' %></td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- CONTRACTORS / EMPLOYEES IN CAMPAIGN -->
+<div class="card" style="margin-top:1.5rem;">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h3>Users & Employees</h3>
+      <div class="card-header-subtitle">Total: <strong><%= users.length %></strong></div>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Type</th>
+        <th>Total Sales</th>
+        <th>KPI</th>
+        <th>Profit</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!users || users.length === 0) { %>
+        <tr>
+          <td colspan="5" style="text-align:center;">No users/employees assigned yet.</td>
+        </tr>
+      <% } else { %>
+        <% users.forEach(c => { %>
+          <tr>
+            <!-- NAME -->
+            <td data-label="Name">
+              <a
+                href="/admin/users/<%= c.id %>/view"
+                style="color:#38bdf8; text-decoration:none;"
+              >
+                <%= c.legal_name || c.email || 'Unnamed' %>
+              </a>
+            </td>
+
+            <!-- TYPE CHIP -->
+            <td data-label="Type">
+              <% const type = (c.employment_type || 'user') === 'employee' ? 'Employee' : 'User'; %>
+              <span style="
+                display:inline-flex;
+                align-items:center;
+                padding:0.15rem 0.55rem;
+                border-radius:999px;
+                border:1px solid rgba(55,65,81,0.9);
+                font-size:0.7rem;
+                text-transform:uppercase;
+                letter-spacing:0.08em;
+                color:<%= c.employment_type === 'employee' ? '#4ade80' : '#60a5fa' %>;
+                background:rgba(15,23,42,0.95);
+              ">
+                <%= type %>
+              </span>
+            </td>
+
+            <!-- TOTAL SALES -->
+            <td data-label="Total Sales">
+              $<%= Number(c.total_sales || 0).toFixed(2) %>
+            </td>
+
+            <!-- KPI -->
+            <td data-label="KPI">
+              <% if (c.kpi_target && c.kpi_target > 0) { %>
+                $<%= c.kpi_target.toFixed(2) %>
+                <% if (typeof c.kpi_progress === 'number' && !isNaN(c.kpi_progress)) { %>
+                  (<%= Math.round(c.kpi_progress) %>%)
+                <% } %>
+
+                <% if (c.kpi_label) { %>
+                  <div style="font-size:0.7rem; color:#9ca3af; margin-top:0.15rem;">
+                    <%= c.kpi_label %>
+                  </div>
+                <% } %>
+
+                <% 
+                  let statusText, statusColor;
+                  if (c.on_or_above_kpi) {
+                    statusText = 'On / Above Target';
+                    statusColor = '#22c55e'; // green
+                  } else {
+                    statusText = 'Below Target';
+                    statusColor = '#f97316'; // orange
+                  }
+                %>
+                <div style="margin-top:0.25rem;">
+                  <span style="
+                    display:inline-flex;
+                    align-items:center;
+                    padding:0.15rem 0.55rem;
+                    border-radius:999px;
+                    border:1px solid rgba(55,65,81,0.9);
+                    font-size:0.7rem;
+                    text-transform:uppercase;
+                    letter-spacing:0.08em;
+                    color:<%= statusColor %>;
+                    background:rgba(15,23,42,0.95);
+                  ">
+                    <%= statusText %>
+                  </span>
+                </div>
+              <% } else { %>
+                <span style="color:#6b7280;">No KPI set</span>
+              <% } %>
+            </td>
+
+            <!-- PROFIT -->
+            <td data-label="Profit">
+              $<%= Number(c.profit || 0).toFixed(2) %>
+            </td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

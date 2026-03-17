@@ -1,0 +1,155 @@
+<!-- SIDEBAR NAVIGATION -->
+<%
+  const navUser = authUser || user || null;
+  const sidebarRoleRaw = String((navUser && navUser.role) || '').toLowerCase();
+  const sidebarRole = sidebarRoleRaw === 'contractor' ? 'user' : sidebarRoleRaw;
+%>
+<aside class="site-sidebar" id="site-sidebar">
+  <nav class="sidebar-nav">
+    <ul class="sidebar-menu">
+      <% if (navUser && (sidebarRole === 'admin' || sidebarRole === 'subadmin')) { %>
+        <li class="sidebar-item">
+          <a href="/admin" class="sidebar-link <%= currentPage === 'dashboard' ? 'active' : '' %>">
+            <span class="sidebar-icon">📊</span>
+            <span class="sidebar-label">Dashboard</span>
+          </a>
+        </li>
+        
+        <li class="sidebar-item">
+          <a href="/leaderboard" class="sidebar-link <%= currentPage === 'leaderboard' ? 'active' : '' %>">
+            <span class="sidebar-icon">🏆</span>
+            <span class="sidebar-label">Leaderboard</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/leaderboard-embeds" class="sidebar-link <%= currentPage === 'leaderboard-embeds' ? 'active' : '' %>">
+            <span class="sidebar-icon">📺</span>
+            <span class="sidebar-label">Leaderboard Embeds</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/campaigns" class="sidebar-link <%= currentPage === 'campaigns' ? 'active' : '' %>">
+            <span class="sidebar-icon">📋</span>
+            <span class="sidebar-label">Campaigns</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/teams" class="sidebar-link <%= currentPage === 'teams' ? 'active' : '' %>">
+            <span class="sidebar-icon">👥</span>
+            <span class="sidebar-label">Teams</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/bulk-sales" class="sidebar-link <%= currentPage === 'bulk-sales' ? 'active' : '' %>">
+            <span class="sidebar-icon">💰</span>
+            <span class="sidebar-label">Bulk Sales Entry</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/bulk-kpi" class="sidebar-link <%= currentPage === 'bulk-kpi' ? 'active' : '' %>">
+            <span class="sidebar-icon">🎯</span>
+            <span class="sidebar-label">Bulk KPI Assignment</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/raffles" class="sidebar-link <%= currentPage === 'raffles' ? 'active' : '' %>">
+            <span class="sidebar-icon">🎟️</span>
+            <span class="sidebar-label">Raffle Draws</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/raffles/history" class="sidebar-link <%= currentPage === 'raffles' ? 'active' : '' %>">
+            <span class="sidebar-icon">📜</span>
+            <span class="sidebar-label">Prize History</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/admin/questionnaires" class="sidebar-link <%= currentPage === 'questionnaires' || currentPage === 'questionnaire-responses' ? 'active' : '' %>">
+            <span class="sidebar-icon">📝</span>
+            <span class="sidebar-label">Questionnaires</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/reports" class="sidebar-link <%= currentPage === 'reports' ? 'active' : '' %>">
+            <span class="sidebar-icon">📈</span>
+            <span class="sidebar-label">Reports</span>
+          </a>
+        </li>
+
+      <% } else if (navUser && sidebarRole === 'user') { %>
+        <li class="sidebar-item">
+          <a href="/user/" class="sidebar-link <%= currentPage === 'dashboard' ? 'active' : '' %>">
+            <span class="sidebar-icon">🏠</span>
+            <span class="sidebar-label">Dashboard</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/leaderboard" class="sidebar-link <%= currentPage === 'leaderboard' ? 'active' : '' %>">
+            <span class="sidebar-icon">🏆</span>
+            <span class="sidebar-label">Leaderboard</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/my-questionnaire" class="sidebar-link <%= currentPage === 'questionnaire' ? 'active' : '' %>">
+            <span class="sidebar-icon">📝</span>
+            <span class="sidebar-label">Daily Questionnaire</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/my-incentives" class="sidebar-link <%= currentPage === 'incentives' ? 'active' : '' %>">
+            <span class="sidebar-icon">🎁</span>
+            <span class="sidebar-label">My Incentives</span>
+          </a>
+        </li>
+
+      <% } else if (navUser && sidebarRole === 'owner') { %>
+        <li class="sidebar-item">
+          <a href="/owner/campaigns" class="sidebar-link <%= currentPage === 'campaigns' ? 'active' : '' %>">
+            <span class="sidebar-icon">📋</span>
+            <span class="sidebar-label">My Campaigns</span>
+          </a>
+        </li>
+
+        <li class="sidebar-item">
+          <a href="/owner/my-account" class="sidebar-link <%= currentPage === 'my-account' ? 'active' : '' %>">
+            <span class="sidebar-icon">👤</span>
+            <span class="sidebar-label">My Account</span>
+          </a>
+        </li>
+
+      <% } %>
+
+      <li class="sidebar-divider"></li>
+      
+      <li class="sidebar-item">
+        <a href="/contact" class="sidebar-link <%= currentPage === 'contact' ? 'active' : '' %>">
+          <span class="sidebar-icon">💬</span>
+          <span class="sidebar-label">Contact</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <!-- Sidebar Footer -->
+  <div class="sidebar-footer">
+    <% 
+      const appVersion = typeof version !== 'undefined' ? version : '1.1.7';
+    %>
+    <div class="sidebar-footer-content">
+      <p class="sidebar-footer-version">Version: <%= appVersion %></p>
+      <p class="sidebar-footer-copyright">© <%= new Date().getFullYear() %> Capantra&trade; Pty Ltd</p>
+    </div>
+  </div>
+</aside>

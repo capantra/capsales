@@ -1,0 +1,303 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">
+    User: <%= user.legal_name || user.email || 'User' %>
+  </h1>
+  <p style="font-size:0.9rem; color:#9ca3af; margin-top:0;">
+    Full user information, including placement, financials, sales value, bond and sales history.
+  </p>
+
+  <% if (kpiError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= kpiError %></div>
+  <% } %>
+  <% if (kpiSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#bbf7d0; font-size:0.9rem;">
+      <%= kpiSuccess %>
+    </div>
+  <% } %>
+
+  <!-- KPI ROW -->
+  <div class="kpi-row">
+    <div class="kpi">
+      <span>Total Sales</span>
+      <strong>$<%= (user.total_sales || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Sales Value (Sales × Campaign Multiply)</span>
+      <strong>$<%= (revenue || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Cost</span>
+      <strong>$<%= (cost || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Profit</span>
+      <strong>$<%= (profit || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Bond Held</span>
+      <strong>$<%= (user.bond_balance || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Multiply</span>
+      <strong><%= user.compensation || 0 %></strong>
+    </div>
+  </div>
+
+<!-- KPI SETTINGS -->
+<div class="card" style="margin-top:1.5rem;">
+  <h3 style="margin-top:0;">KPI Indicators</h3>
+  <p style="font-size:0.8rem; color:#9ca3af; margin-top:0.3rem;">
+    Set multiple KPI targets for this <%= user.employment_type === 'employee' ? 'employee' : 'user' %>
+    (e.g., sales count, total dollars). Each KPI has a start date and target threshold.
+  </p>
+
+  <!-- Display Existing KPI Indicators -->
+  <% if (kpiIndicators && kpiIndicators.length > 0) { %>
+    <div style="margin-top:1rem;">
+      <h4 style="margin-bottom:0.75rem; color:#e5e7eb; font-size:0.9rem;">Active KPIs</h4>
+      <% kpiIndicators.forEach((kpi) => { %>
+        <div style="background:rgba(15, 23, 42, 0.8); padding:0.85rem; border-radius:0.65rem; margin-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center; border:1px solid rgba(55, 65, 81, 0.6);">
+          <div>
+            <strong style="color:#e5e7eb;"><%= kpi.label %></strong><br />
+            <span style="font-size:0.8rem; color:#9ca3af;">
+              Target: 
+              <% if (kpi.indicator_type === 'total_dollars') { %>
+                $<%= Number(kpi.target || 0).toFixed(2) %>
+              <% } else if (kpi.indicator_type === 'sales_count') { %>
+                <%= Number(kpi.target || 0).toFixed(0) %> sales
+              <% } else { %>
+                <%= Number(kpi.target || 0).toFixed(2) %>
+              <% } %>
+              <% if (kpi.start_date) { %>
+                | Start: <%= kpi.start_date %>
+              <% } %>
+              <% if (kpi.indicator_type) { %>
+                | Type: <%= kpi.indicator_type %>
+              <% } %>
+            </span>
+          </div>
+          <form method="POST" action="/admin/users/<%= user.id %>/kpi" style="margin:0;">
+            <input type="hidden" name="kpi_id" value="<%= kpi.id %>" />
+            <input type="hidden" name="action" value="delete" />
+            <button type="submit" class="btn secondary" style="padding:0.3rem 0.6rem; font-size:0.75rem; background:rgba(248, 113, 113, 0.2); color:#fca5a5; border:1px solid rgba(248, 113, 113, 0.4);">
+              Remove
+            </button>
+          </form>
+        </div>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <p style="margin-top:1rem; color:#9ca3af; font-style:italic;">No KPI indicators set yet.</p>
+  <% } %>
+
+  <!-- Add New KPI Indicator -->
+  <div style="margin-top:1.5rem; padding-top:1.5rem; border-top:1px solid rgba(55, 65, 81, 0.5);">
+    <h4 style="margin-bottom:0.75rem; color:#e5e7eb; font-size:0.9rem;">Add New KPI Indicator</h4>
+    <form method="POST" action="/admin/users/<%= user.id %>/kpi">
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+        <div class="form-group">
+          <label for="kpi_label">KPI Label</label>
+          <input
+            id="kpi_label"
+            name="kpi_label"
+            type="text"
+            placeholder="e.g., Total Sales Target"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="indicator_type">Indicator Type</label>
+          <select id="indicator_type" name="indicator_type" required>
+            <option value="total_dollars">Total Dollars</option>
+            <option value="sales_count">Sales Count</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="kpi_target">Target Amount</label>
+          <input
+            id="kpi_target"
+            name="kpi_target"
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="e.g., 5000.00"
+            required
+          />
+        </div>
+
+        <div class="form-group" style="grid-column: 1 / -1;">
+          <label for="kpi_start_date">Start Date</label>
+          <input
+            id="kpi_start_date"
+            name="kpi_start_date"
+            type="date"
+            value="<%= new Date().toISOString().split('T')[0] %>"
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn" style="margin-top:0.75rem;">
+        Add KPI Indicator
+      </button>
+    </form>
+  </div>
+</div>
+
+  <!-- CONTRACTOR INFORMATION -->
+<div class="card" style="margin-top:1.5rem; padding:1rem 1rem;">
+  <h3>User Information</h3>
+
+  <table>
+    <tbody>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600; width:40%;">Legal Name</td>
+        <td data-label="Value"><%= user.legal_name || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Team</td>
+        <td data-label="Value"><%= user.team_name || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Campaign</td>
+        <td data-label="Value"><%= user.campaign_name || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Start Date</td>
+        <td data-label="Value"><%= user.start_date || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">ABN</td>
+        <td data-label="Value"><%= user.abn || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Email</td>
+        <td data-label="Value"><%= user.email || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Phone</td>
+        <td data-label="Value"><%= user.phone || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Address</td>
+        <td data-label="Value"><%= user.address || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Bank Account Name</td>
+        <td data-label="Value"><%= user.bank_account_name || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">BSB</td>
+        <td data-label="Value"><%= user.bank_bsb || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Account Number</td>
+        <td data-label="Value"><%= user.bank_account_number || '-' %></td>
+      </tr>
+
+      <tr>
+        <td data-label="Field" style="font-weight:600;">Contract File</td>
+        <td data-label="Value">
+          <% if (user.contract_file) { %>
+            <a href="<%= user.contract_file %>" target="_blank" style="color:#38bdf8;">
+              View Contract
+            </a>
+          <% } else { %>
+            <span style="color:#9ca3af;">No contract uploaded</span>
+          <% } %>
+        </td>
+      </tr>
+
+    </tbody>
+  </table>
+
+  <!-- SALES HISTORY -->
+  <div class="card" style="margin-top:1.5rem; padding:1rem 1rem;">
+    <h3>Sales History</h3>
+    <p style="font-size:0.85rem; color:#9ca3af; margin-bottom:0.5rem;">
+      Includes all sales and cancellations and whether they were applied to sales or bond.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Applied To</th>
+          <th>Amount</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <% if (!sales || sales.length === 0) { %>
+          <tr>
+            <td colspan="5" style="text-align:center;">No sales or cancellations recorded yet.</td>
+          </tr>
+        <% } else { %>
+          <% sales.forEach(s => { %>
+            <tr>
+              <td data-label="Date"><%= s.date %></td>
+
+              <td data-label="Type" style="text-transform:capitalize;">
+                <%= s.type %>
+              </td>
+
+              <td data-label="Applied To">
+                <% if (s.type === 'sale') { %>
+                  Sales (increase)
+                <% } else if (s.applied_to === 'bond') { %>
+                  Bond
+                <% } else { %>
+                  Sales
+                <% } %>
+              </td>
+
+              <td data-label="Amount">
+                <% if (s.type === 'cancellation') { %>
+                  -$<%= (s.amount || 0).toFixed(2) %>
+                <% } else { %>
+                  $<%= (s.amount || 0).toFixed(2) %>
+                <% } %>
+              </td>
+
+              <td data-label="Note"><%= s.note || '' %></td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- BUTTON ROW -->
+  <div style="margin-top:1.5rem; display:flex; gap:0.75rem; flex-wrap:wrap;">
+    <a href="/admin">
+      <button class="btn secondary">Back to Dashboard</button>
+    </a>
+
+    <a href="/admin/users/<%= user.id %>">
+      <button class="btn">Edit User</button>
+    </a>
+
+    <a href="/admin/users/<%= user.id %>/sales">
+      <button class="btn">Manage Sales &amp; Cancellations</button>
+    </a>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

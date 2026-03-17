@@ -1,0 +1,213 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">
+    Employee Dashboard
+  </h1>
+  <p style="font-size:0.9rem; color:#9ca3af; margin-top:0.25rem;">
+    View your performance snapshot and navigate to sales leaderboards and raffle incentives.
+  </p>
+
+  <!-- KPI ROW -->
+  <div class="kpi-row">
+    <div class="kpi">
+      <span>Total Sales</span>
+      <strong>$<%= Number(user.total_sales || 0).toFixed(2) %></strong>
+    </div>
+
+    <!-- KPI CARD -->
+    <div class="kpi">
+      <span>KPI Progress</span>
+      <% if (kpiTarget && kpiTarget > 0) { %>
+        <div>
+          $<%= kpiTarget.toFixed(2) %>
+          <% if (typeof kpiProgress === 'number' && !isNaN(kpiProgress)) { %>
+            (<%= Math.round(kpiProgress) %>%)
+          <% } %>
+        </div>
+        <% if (kpiLabel) { %>
+          <div style="font-size:0.7rem; color:#9ca3af; margin-top:0.15rem;">
+            <%= kpiLabel %>
+          </div>
+        <% } %>
+
+        <% 
+          let statusText, statusColor;
+          if (atOrAboveKpi) {
+            statusText = 'On / Above Target';
+            statusColor = '#22c55e';
+          } else {
+            statusText = 'Below Target';
+            statusColor = '#f97316';
+          }
+        %>
+        <div style="margin-top:0.3rem;">
+          <span style="
+            display:inline-flex;
+            align-items:center;
+            padding:0.15rem 0.55rem;
+            border-radius:999px;
+            border:1px solid rgba(55,65,81,0.9);
+            font-size:0.7rem;
+            text-transform:uppercase;
+            letter-spacing:0.08em;
+            color:<%= statusColor %>;
+            background:rgba(15,23,42,0.95);
+          ">
+            <%= statusText %>
+          </span>
+        </div>
+      <% } else { %>
+        <div style="font-size:0.8rem; color:#6b7280;">
+          No KPI has been set yet.
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1.5rem;">
+  <h3 style="margin-top:0;">Leaderboard & Incentives</h3>
+
+  <% if (raffleSummary) { %>
+    <div style="padding:0.8rem; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:0.8rem;">
+      <div style="font-size:0.9rem; color:#6b7280;">Current Draw</div>
+      <div style="font-weight:700;"><%= raffleSummary.raffle_name %></div>
+      <div style="font-size:0.85rem; color:#4b5563; margin-top:0.25rem;">
+        Status: <%= raffleSummary.status %> | Draw Date: <%= raffleSummary.draw_date %>
+      </div>
+      <div style="font-size:0.85rem; color:#4b5563; margin-top:0.25rem;">
+        Your entries: <%= raffleSummary.my_entries %>
+      </div>
+    </div>
+  <% } %>
+
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.8rem;">
+    <a href="/leaderboard" class="btn">View Leaderboard</a>
+    <a href="/my-incentives" class="btn secondary">My Incentives</a>
+    <a href="/user/" class="btn secondary">Home Dashboard</a>
+  </div>
+
+  <% if (generalLeaderboard && generalLeaderboard.entries && generalLeaderboard.entries.length > 0) { %>
+    <div style="font-size:0.85rem; color:#6b7280; margin-bottom:0.3rem;">
+      Top performers this week:
+    </div>
+    <ol style="margin:0 0 0 1rem; padding:0;">
+      <% generalLeaderboard.entries.forEach((entry) => { %>
+        <li style="margin-bottom:0.2rem;">
+          <%= entry.legal_name %> — <%= entry.total_sales_count %> sales
+        </li>
+      <% }) %>
+    </ol>
+  <% } %>
+</div>
+
+<!-- PLACEMENT & DETAILS -->
+<div class="card" style="margin-top:1.5rem;">
+  <h3>Placement & Details</h3>
+
+  <table>
+    <tbody>
+      <tr>
+        <td data-label="Name"><%= user.legal_name || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Type">
+          <span style="
+            display:inline-flex;
+            align-items:center;
+            padding:0.15rem 0.55rem;
+            border-radius:999px;
+            border:1px solid rgba(55,65,81,0.9);
+            font-size:0.7rem;
+            text-transform:uppercase;
+            letter-spacing:0.08em;
+            color:#4ade80;
+            background:rgba(15,23,42,0.95);
+          ">
+            Employee
+          </span>
+        </td>
+      </tr>
+      <tr>
+        <td data-label="Role"><%= user.sales_role ? user.sales_role.replace(/_/g, ' ') : 'Junior Sales Representative' %></td>
+      </tr>
+      <tr>
+        <td data-label="Team"><%= user.team ? user.team.name : '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Campaign"><%= user.campaign ? user.campaign.name : '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Start Date"><%= user.start_date || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Email"><%= user.email || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Phone"><%= user.phone || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Address"><%= user.address || '—' %></td>
+      </tr>
+      <tr>
+        <td data-label="Hourly Rate">
+          $<%= Number(user.hourly_rate || 0).toFixed(2) %> / hr
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- SALES HISTORY -->
+<div class="card" style="margin-top:1.5rem;">
+  <h3>Sales & Cancellations</h3>
+  <p style="font-size:0.8rem; color:#9ca3af; margin-top:0.25rem;">
+    This is your recorded sales and cancellations. Your KPI progress is based on your current week sales.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Type</th>
+        <th>Applied To</th>
+        <th>Amount</h3>
+        <th>Note</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!sales || sales.length === 0) { %>
+        <tr>
+          <td colspan="5" style="text-align:center;">No sales entries yet.</td>
+        </tr>
+      <% } else { %>
+        <% sales.forEach(s => { %>
+          <tr>
+            <td data-label="Date"><%= s.date %></td>
+            <td data-label="Type" style="text-transform:capitalize;"><%= s.type %></td>
+            <td data-label="Applied To">
+              <% if (s.type === 'sale') { %>
+                Sales
+              <% } else if (s.applied_to === 'bond') { %>
+                Bond
+              <% } else { %>
+                Sales
+              <% } %>
+            </td>
+            <td data-label="Amount">
+              <% if (s.type === 'cancellation') { %>
+                -$<%= Number(s.amount || 0).toFixed(2) %>
+              <% } else { %>
+                $<%= Number(s.amount || 0).toFixed(2) %>
+              <% } %>
+            </td>
+            <td data-label="Note"><%= s.note || '' %></td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+
+<%- include('partials/footer') %>

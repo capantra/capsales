@@ -1,0 +1,111 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">User Management System</h1>
+  <p style="font-size:0.95rem; color:#9ca3af; margin-top:0.3rem;">
+    A central, real-time hub for Users, Campaigns, Teams, Bond management and Profit tracking.
+  </p>
+
+  <!-- HERO CTA ROW -->
+  <div style="display:flex; flex-wrap:wrap; gap:0.75rem; margin-top:1rem;">
+    <a href="/login">
+      <button class="btn">Log In</button>
+    </a>
+    <a href="/contact">
+      <button class="btn secondary">Contact Us / Request Demo</button>
+    </a>
+  </div>
+
+  <!-- HIGHLIGHT STRIP -->
+  <div style="margin-top:1.1rem; font-size:0.8rem; color:#9ca3af;">
+    <span style="padding:0.2rem 0.6rem; border-radius:999px; border:1px solid rgba(56,189,248,0.35); background:rgba(15,23,42,0.9);">
+      Live Bond tracking · Campaign & Team workflows · Multi-role access (Admin / User / Owner)
+    </span>
+  </div>
+</div>
+
+<!-- FEATURE GRID -->
+<div class="card">
+  <h3>Key Features</h3>
+
+  <div class="form-grid" style="margin-top:0.75rem;">
+    <div class="card" style="padding:0.9rem 1rem;">
+      <h4>User Management</h4>
+      <p style="font-size:0.85rem; color:#9ca3af;">
+        Store ABN, bank details, start dates and contracts in one secure system. Track daily sales,
+        cancellations, and bond balances per user.
+      </p>
+      <ul style="font-size:0.8rem; color:#9ca3af; margin-top:0.5rem; padding-left:1.1rem;">
+        <li>Legal & contact details</li>
+        <li>Contract file upload</li>
+        <li>Sales history + cancellations</li>
+      </ul>
+    </div>
+
+    <div class="card" style="padding:0.9rem 1rem;">
+      <h4>Campaign & Team Management</h4>
+      <p style="font-size:0.85rem; color:#9ca3af;">
+        Link Users to Teams and Teams to Campaigns. Give Campaign Owners read-only access to their
+        users and performance.
+      </p>
+      <ul style="font-size:0.8rem; color:#9ca3af; margin-top:0.5rem; padding-left:1.1rem;">
+        <li>Campaign-level Multiply & Bond</li>
+        <li>Teams mapped into each Campaign</li>
+        <li>Owner logins to view performance</li>
+      </ul>
+    </div>
+
+    <div class="card" style="padding:0.9rem 1rem;">
+      <h4>Bond & Profit Tracking</h4>
+      <p style="font-size:0.85rem; color:#9ca3af;">
+        Automatically calculate Cost, Bond and Profit using your configured Multiplies and Bond percentages,
+        including cancellations applied to sales or bond.
+      </p>
+      <ul style="font-size:0.8rem; color:#9ca3af; margin-top:0.5rem; padding-left:1.1rem;">
+        <li>Total Sales, Cost & Profit per user</li>
+        <li>Bond held vs. Bond usage for cancellations</li>
+        <li>Campaign-level financial rollups</li>
+      </ul>
+    </div>
+
+    <div class="card" style="padding:0.9rem 1rem;">
+      <h4>Secure Roles & Access</h4>
+      <p style="font-size:0.85rem; color:#9ca3af;">
+        Separate logins for Admin, Sub-Admin, User and Campaign Owner. Each role sees only the tools and
+        dashboards they need.
+      </p>
+      <ul style="font-size:0.8rem; color:#9ca3af; margin-top:0.5rem; padding-left:1.1rem;">
+        <li>Main Admin + Sub-Admins</li>
+        <li>User self-service portal</li>
+        <li>Owner view of assigned campaigns</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- HOW IT WORKS -->
+<div class="card">
+  <h3>How It Works</h3>
+  <ol style="margin-top:0.75rem; font-size:0.85rem; color:#9ca3af; padding-left:1.2rem;">
+    <li style="margin-bottom:0.4rem;">
+      <strong>Set up Campaigns & Teams</strong> – Configure Campaign Multiply and Bond %, create Teams and link them.
+    </li>
+    <li style="margin-bottom:0.4rem;">
+      <strong>Add Users</strong> – Enter details, upload their contract, choose Team & Campaign, set their Multiply and Bond %.
+    </li>
+    <li style="margin-bottom:0.4rem;">
+      <strong>Track Sales & Cancellations</strong> – Add daily sales and cancellations. The system calculates Cost, Bond and Profit automatically.
+    </li>
+    <li>
+      <strong>Review Dashboards</strong> – Admin and Owners get live dashboards for Users, Teams and Campaigns.
+    </li>
+  </ol>
+
+  <div style="margin-top:1rem;">
+    <a href="/contact">
+      <button class="btn">Talk to us about onboarding</button>
+    </a>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

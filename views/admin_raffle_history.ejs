@@ -1,0 +1,74 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1>Prize History</h1>
+      <div class="card-header-subtitle">Transparent historical record of draw winners and accepted incentives</div>
+    </div>
+  </div>
+
+  <% if (statusError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= statusError %></div>
+  <% } %>
+
+  <% if (statusSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#166534; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <a href="/admin/raffles"><button class="btn secondary" type="button">Back to Draws</button></a>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <% if (!rows || rows.length === 0) { %>
+    <p style="color:#6b7280; margin:0;">No draw results recorded yet.</p>
+  <% } else { %>
+    <div style="overflow-x:auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Draw</th>
+            <th>Draw Date</th>
+            <th>Position</th>
+            <th>Winner</th>
+            <th>Prize</th>
+            <th>Ticket</th>
+            <th>Acceptance</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% rows.forEach((row) => { %>
+            <tr>
+              <td>
+                <a href="/admin/raffles/<%= row.raffle_id %>"><%= row.raffle_name %></a>
+              </td>
+              <td><%= row.draw_date %></td>
+              <td><%= row.position %></td>
+              <td><%= row.legal_name || '-' %></td>
+              <td>
+                <%= row.prize_description || '-' %>
+                <% if (row.prize_value != null) { %>
+                  ($<%= (Number(row.prize_value) || 0).toFixed(2) %>)
+                <% } %>
+              </td>
+              <td><%= row.winning_ticket %> / <%= row.total_tickets %></td>
+              <td>
+                <% if (row.accepted_terms) { %>
+                  <span class="chip" style="color:#16a34a;">Accepted</span>
+                <% } else { %>
+                  <span class="chip" style="color:#f97316;">Pending</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/footer') %>

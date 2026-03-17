@@ -1,0 +1,109 @@
+<%- include('partials/header') %>
+
+<div class="content">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-header-title">
+        <h1>My Incentive Winnings</h1>
+        <div class="card-header-subtitle">Review your draw wins and accept incentive terms</div>
+      </div>
+    </div>
+
+    <% if (statusError) { %>
+      <div class="error" style="margin-top:0.75rem;"><%= statusError %></div>
+    <% } %>
+
+    <% if (statusSuccess) { %>
+      <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#166534; font-size:0.9rem;">
+        <%= statusSuccess %>
+      </div>
+    <% } %>
+
+    <div style="margin-top:1rem; padding:0.8rem; border:1px solid #e5e7eb; border-radius:8px;">
+      <div style="font-size:0.9rem; color:#6b7280;">Raffle Participant Terms</div>
+      <% if (participantTermsAccepted) { %>
+        <div style="margin-top:0.35rem; color:#166534; font-size:0.9rem;">
+          ✅ Acknowledged
+          <% if (participantTermsAcceptedAt) { %>
+            on <%= participantTermsAcceptedAt %>
+          <% } %>
+          <% if (participantTermsVersion) { %>
+            (<%= participantTermsVersion %>)
+          <% } %>
+        </div>
+      <% } else { %>
+        <p style="margin:0.35rem 0 0.75rem 0; color:#6b7280; font-size:0.9rem;">
+          You must open and read the full raffle terms before your sales count toward raffle entries.
+        </p>
+        <%- include('partials/raffle_terms_ack_modal', { redirectTo: '/my-incentives' }) %>
+      <% } %>
+    </div>
+
+    <div class="kpi-row" style="margin-top:1rem;">
+      <div class="kpi">
+        <span>Total Wins</span>
+        <strong><%= (winnings || []).length %></strong>
+      </div>
+      <div class="kpi">
+        <span>Pending Acceptance</span>
+        <strong><%= pendingCount || 0 %></strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1rem;">
+    <% if (!winnings || winnings.length === 0) { %>
+      <p style="color:#6b7280; margin:0;">No incentive winnings yet.</p>
+    <% } else { %>
+      <div style="overflow-x:auto;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Draw</th>
+              <th>Draw Date</th>
+              <th>Position</th>
+              <th>Prize</th>
+              <th>Ticket</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% winnings.forEach((row) => { %>
+              <tr>
+                <td><%= row.raffle_name %></td>
+                <td><%= row.draw_date %></td>
+                <td><%= row.position %></td>
+                <td>
+                  <%= row.prize_description || '-' %>
+                  <% if (row.prize_value != null) { %>
+                    ($<%= (Number(row.prize_value) || 0).toFixed(2) %>)
+                  <% } %>
+                </td>
+                <td><%= row.winning_ticket %> / <%= row.total_tickets %></td>
+                <td>
+                  <% if (row.accepted_terms) { %>
+                    <span class="chip" style="color:#16a34a;">Accepted</span>
+                  <% } else { %>
+                    <span class="chip" style="color:#f97316;">Pending</span>
+                  <% } %>
+                </td>
+                <td>
+                  <% if (!row.accepted_terms) { %>
+                    <form method="POST" action="/my-incentives/<%= row.id %>/accept" style="display:inline;">
+                      <button class="btn" type="submit">Accept Terms</button>
+                    </form>
+                  <% } else { %>
+                    <span style="color:#6b7280; font-size:0.85rem;">Accepted at <%= row.accepted_at || '-' %></span>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

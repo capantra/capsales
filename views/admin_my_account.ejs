@@ -1,0 +1,191 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">My Admin Account</h1>
+  <p style="font-size:0.9rem; color:#4b5563;">
+    Update your own admin login details. If you are the main admin, you can also manage Sub-Admins.
+  </p>
+
+  <!-- SELF ACCOUNT UPDATE -->
+  <div class="card" style="padding:1rem 1rem; margin-bottom:1.5rem;">
+    <h3 style="margin-top:0;">My Details</h3>
+
+    <% if (errorSelf) { %>
+      <div class="error"><%= errorSelf %></div>
+    <% } %>
+
+    <form method="POST" action="/admin/my-account/self">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="self_full_name">Full Name</label>
+          <input
+            id="self_full_name"
+            name="full_name"
+            type="text"
+            value="<%= currentUser.full_name || '' %>"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="self_email">Email (login)</label>
+          <input
+            id="self_email"
+            name="email"
+            type="email"
+            value="<%= currentUser.email %>"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="self_new_password">
+            New Password
+            <span style="font-weight:400; color:#6b7280; font-size:0.75rem;">
+              (leave blank to keep current password)
+            </span>
+          </label>
+          <input
+            id="self_new_password"
+            name="new_password"
+            type="password"
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn" style="margin-top:0.75rem;">
+        Save My Account
+      </button>
+    </form>
+  </div>
+
+  <!-- SUB-ADMIN MANAGEMENT (MAIN ADMIN ONLY) -->
+  <% if (currentUser.role === 'admin') { %>
+    <div class="card" style="padding:1rem 1rem;">
+      <h3 style="margin-top:0;">Sub-Admins</h3>
+      <p style="font-size:0.85rem; color:#4b5563;">
+        Sub-Admins can log in and view everything within the system, but only the main Admin can manage Sub-Admins.
+      </p>
+
+      <% if (errorSub) { %>
+        <div class="error"><%= errorSub %></div>
+      <% } %>
+
+      <!-- CREATE SUB-ADMIN -->
+      <div class="card" style="padding:1rem 1rem; margin-bottom:1rem;">
+        <h4 style="margin-top:0;">Create New Sub-Admin</h4>
+        <form method="POST" action="/admin/my-account/subadmins/create">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="sub_full_name_new">Full Name</label>
+              <input
+                id="sub_full_name_new"
+                name="full_name"
+                type="text"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="sub_email_new">Email (login)</label>
+              <input
+                id="sub_email_new"
+                name="email"
+                type="email"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="sub_password_new">Password</label>
+              <input
+                id="sub_password_new"
+                name="password"
+                type="password"
+                required
+              />
+            </div>
+          </div>
+
+          <button type="submit" class="btn" style="margin-top:0.75rem;">
+            Create Sub-Admin
+          </button>
+        </form>
+      </div>
+
+      <!-- EXISTING SUB-ADMINS -->
+      <div class="card" style="padding:1rem 1rem;">
+        <h4 style="margin-top:0;">Existing Sub-Admins</h4>
+
+        <% if (!subAdmins || subAdmins.length === 0) { %>
+          <p style="font-size:0.85rem; color:#6b7280;">
+            No Sub-Admins created yet.
+          </p>
+        <% } else { %>
+          <table>
+            <thead>
+              <tr>
+                <th>Full Name</th>
+                <th>Email</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% subAdmins.forEach(sa => { %>
+                <tr>
+                  <td><%= sa.full_name || '-' %></td>
+                  <td><%= sa.email %></td>
+                  <td>
+                    <!-- Inline update form for this Sub-Admin -->
+                    <form
+                      method="POST"
+                      action="/admin/my-account/subadmins/update"
+                      style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;"
+                    >
+                      <input type="hidden" name="subadmin_id" value="<%= sa.id %>" />
+
+                      <input
+                        type="text"
+                        name="full_name"
+                        placeholder="Full name"
+                        value="<%= sa.full_name || '' %>"
+                        style="min-width:140px;"
+                      />
+
+                      <input
+                        type="email"
+                        name="email"
+                        placeholder="Email"
+                        value="<%= sa.email %>"
+                        style="min-width:180px;"
+                        required
+                      />
+
+                      <input
+                        type="password"
+                        name="new_password"
+                        placeholder="New password (optional)"
+                        style="min-width:180px;"
+                      />
+
+                      <button type="submit" class="btn secondary" style="white-space:nowrap;">
+                        Save
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        <% } %>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- BACK LINK -->
+  <div style="margin-top:1.5rem;">
+    <a href="/admin">
+      <button class="btn secondary">Back to Dashboard</button>
+    </a>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

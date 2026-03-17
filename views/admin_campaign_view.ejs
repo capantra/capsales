@@ -1,0 +1,136 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">Campaign: <%= campaign.name %></h1>
+  <p style="font-size:0.9rem; color:#4b5563;">
+    Full campaign overview including owner details, campaign bond, and users allocated to this campaign.
+  </p>
+
+  <!-- KPI ROW -->
+  <div class="kpi-row">
+    <div class="kpi">
+      <span>Total Users</span>
+      <strong><%= campaign.users.length %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Sales</span>
+      <strong>$<%= (totalSales || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Cost</span>
+      <strong>$<%= (totalCost || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Profit</span>
+      <strong>$<%= (totalProfit || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total User Bond Held</span>
+      <strong>$<%= (totalBond || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Projected Campaign Bond</span>
+      <strong>$<%= (campaignBondProjected || 0).toFixed(2) %></strong>
+    </div>
+  </div>
+
+  <!-- CAMPAIGN & OWNER DETAILS -->
+  <div class="form-grid" style="margin-top:1rem;">
+    <div>
+      <h3>Campaign Details</h3>
+      <p><strong>Name:</strong> <%= campaign.name %></p>
+      <p><strong>Multiply:</strong> <%= (campaign.campaign_multiply || 0).toFixed(2) %></p>
+      <p><strong>Campaign Bond %:</strong> <%= (campaign.campaign_bond_percentage || 0).toFixed(2) %>%</p>
+      <p>
+        <strong>Dates:</strong>
+        <% if (campaign.start_date || campaign.end_date) { %>
+          <%= campaign.start_date || '—' %> → <%= campaign.end_date || '—' %>
+        <% } else { %>
+          —
+        <% } %>
+      </p>
+      <% if (campaign.description) { %>
+        <p><strong>Description:</strong> <%= campaign.description %></p>
+      <% } %>
+    </div>
+
+    <div>
+      <h3>Campaign Owner</h3>
+      <p><strong>Business Name:</strong> <%= campaign.owner_business_name || '-' %></p>
+      <p><strong>Owner Login Email:</strong> <%= campaign.owner_email || '-' %></p>
+
+      <h4 style="margin-top:1rem;">Campaign Contract</h4>
+      <% if (campaign.owner_contract_file) { %>
+        <p>
+          <a href="<%= campaign.owner_contract_file %>" target="_blank">
+            View Campaign Contract
+          </a>
+        </p>
+      <% } else { %>
+        <p style="color:#9ca3af;">No campaign contract uploaded yet.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- CONTRACTORS TABLE -->
+  <div class="card" style="margin-top:1.5rem; padding:1rem 1rem;">
+    <h3 style="margin-top:0;">Users on this Campaign</h3>
+    <p style="font-size:0.85rem; color:#4b5563; margin-bottom:0.5rem;">
+      Users assigned via Teams linked to this Campaign. Cost and profit are calculated per user.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Team</th>
+          <th>Total Sales</th>
+          <th>User Multiply</th>
+          <th>Campaign Multiply</th>
+          <th>Cost</th>
+          <th>Profit</th>
+          <th>Bond Held</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!campaign.users || campaign.users.length === 0) { %>
+          <tr>
+            <td colspan="8" style="text-align:center;">No users currently allocated to this campaign.</td>
+          </tr>
+        <% } else { %>
+          <% campaign.users.forEach(c => { %>
+            <tr>
+              <td>
+                <a
+                  href="/admin/users/<%= c.id %>/view"
+                  style="text-decoration:none; color:#2563eb;"
+                >
+                  <%= c.name %>
+                </a>
+              </td>
+              <td><%= c.team_name || '-' %></td>
+              <td>$<%= (c.total_sales || 0).toFixed(2) %></td>
+              <td><%= (c.user_multiply || 0).toFixed(2) %></td>
+              <td><%= (campaign.campaign_multiply || 0).toFixed(2) %></td>
+              <td>$<%= (c.cost || 0).toFixed(2) %></td>
+              <td>$<%= (c.profit || 0).toFixed(2) %></td>
+              <td>$<%= (c.bond_balance || 0).toFixed(2) %></td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ACTIONS -->
+  <div style="margin-top:1.5rem;">
+    <a href="/admin/campaigns">
+      <button class="btn secondary">Back to Campaigns</button>
+    </a>
+    <a href="/admin/campaigns/<%= campaign.id %>" style="margin-left:0.5rem;">
+      <button class="btn">Edit Campaign</button>
+    </a>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

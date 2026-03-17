@@ -1,0 +1,178 @@
+<%- include('partials/header') %>
+
+<style>
+  /* Local helpers (avoid EJS-in-CSS inline warnings in editors) */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(55, 65, 81, 0.9);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    background: rgba(15, 23, 42, 0.95);
+  }
+  .chip-success { color: #22c55e; }
+  .chip-warn { color: #f97316; }
+
+  .team-section {
+    margin-bottom: 1.25rem;
+  }
+
+  .team-header {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .team-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #e5e7eb;
+    letter-spacing: 0.02em;
+  }
+
+  .team-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(51, 65, 85, 0.85);
+    background: rgba(15, 23, 42, 0.9);
+    color: #9ca3af;
+    font-size: 0.72rem;
+    line-height: 1;
+  }
+
+  .team-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 260px));
+    gap: 0.85rem;
+    align-items: start;
+  }
+</style>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1>Admin Dashboard</h1>
+      <% if (typeof weekStart !== 'undefined' && typeof weekEnd !== 'undefined') { %>
+        <div class="card-header-subtitle">
+          Week: <strong><%= weekStart %></strong> → <strong><%= weekEnd %></strong>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (statusError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= statusError %></div>
+  <% } %>
+  <% if (statusSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#bbf7d0; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <div class="kpi-row" style="margin-top:1rem;">
+    <div class="kpi">
+      <span>Total Sales (Weekly)</span>
+      <strong>$<%= (totalSales || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Cost (Weekly)</span>
+      <strong>$<%= (totalCost || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Profit (Weekly)</span>
+      <strong>$<%= (totalProfit || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total User Bond Balance</span>
+      <strong>$<%= (totalBond || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Campaign Bond Held (CBH)</span>
+      <strong>$<%= (totalCampaignBondHeld || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total User Bond Held (KBH)</span>
+      <strong>$<%= (totalUserBondHeld || 0).toFixed(2) %></strong>
+    </div>
+  </div>
+
+  <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <a href="/admin/users/new"><button class="btn">Add Employee</button></a>
+    <a href="/admin/teams"><button class="btn secondary">Teams</button></a>
+    <a href="/admin/campaigns"><button class="btn secondary">Campaigns</button></a>
+    <a href="/admin/raffles"><button class="btn secondary">Raffle Draws</button></a>
+    <a href="/leaderboard"><button class="btn secondary">Leaderboard</button></a>
+    <a href="/reports"><button class="btn secondary">Reports</button></a>
+  </div>
+</div>
+
+<!-- EMPLOYEES GRID -->
+<div style="margin-top:1.5rem;">
+  <h3 style="margin-bottom:1rem; color:#1f2937;">Employees</h3>
+
+  <% if (!peopleByTeam || !teamOrder || teamOrder.length === 0) { %>
+    <div class="card" style="padding:2rem; text-align:center; color:#6b7280;">
+      No employees yet. <a href="/admin/users/new" style="color:#38bdf8;">Add one now</a>
+    </div>
+  <% } else { %>
+    <% teamOrder.forEach((teamName) => { %>
+      <div class="team-section">
+        <div class="team-header">
+          <h4 class="team-title"><%= teamName %></h4>
+          <span class="team-count"><%= (peopleByTeam[teamName] || []).length %></span>
+        </div>
+        <div class="team-grid">
+          <% (peopleByTeam[teamName] || []).forEach(c => { %>
+            <div class="employee-tile-compact">
+              <div class="tile-header-compact">
+                <a href="/admin/users/<%= c.id %>/view" style="color:#38bdf8; text-decoration:none;">
+                  <%= c.legal_name || c.email || 'Unnamed' %>
+                </a>
+              </div>
+
+              <div class="tile-content-compact">
+                <div class="tile-row">
+                  <span class="tile-label-compact">Profit:</span>
+                  <span class="tile-value-compact">$<%= (c.profit || 0).toFixed(2) %></span>
+                </div>
+
+                <% if (c.kpi_indicators && c.kpi_indicators.length > 0) { %>
+                  <div class="tile-kpi-list">
+                    <% c.kpi_indicators.forEach((kpi) => { %>
+                      <div class="kpi-item-compact">
+                        <div style="font-size:0.8rem; font-weight:500; color:#38bdf8;"><%= kpi.label %></div>
+                        <div style="font-size:0.75rem; color:#6b7280;">
+                          <% if (kpi.indicator_type === 'total_dollars') { %>
+                            $<%= Number(kpi.target || 0).toFixed(2) %>
+                          <% } else if (kpi.indicator_type === 'sales_count') { %>
+                            <%= Number(kpi.target || 0).toFixed(0) %> sales
+                          <% } else { %>
+                            <%= Number(kpi.target || 0).toFixed(2) %>
+                          <% } %>
+                          <% if (typeof c.kpi_progress === 'number' && !isNaN(c.kpi_progress)) { %>
+                            <span style="color:#38bdf8;"> (<%= Math.round(c.kpi_progress) %>%)</span>
+                          <% } %>
+                        </div>
+                      </div>
+                    <% }) %>
+                  </div>
+                <% } else { %>
+                  <div style="font-size:0.75rem; color:#9ca3af; margin-top:0.25rem;">No KPI set</div>
+                <% } %>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+      </div>
+    <% }) %>
+  <% } %>
+</div>
+
+<%- include('partials/footer') %>

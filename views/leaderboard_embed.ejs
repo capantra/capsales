@@ -1,0 +1,173 @@
+<%- include('partials/header-simple') %>
+
+<% const safeWeekOffset = (typeof weekOffset !== 'undefined' ? weekOffset : 0); %>
+
+<div class="leaderboard-embed-page">
+
+<div class="card">
+  <h1 class="page-title"><%= campaignName %> – Leaderboard</h1>
+
+  <!-- Week range line -->
+  <p style="font-size:0.8rem; color:#6b7280; margin-top:0.35rem;">
+    Week:
+    <strong><%= weekStart %></strong>
+    →
+    <strong><%= weekEnd %></strong>
+  </p>
+
+  <!-- Optional week navigation & CSV link (if you want) -->
+  <div
+    style="
+      display:flex;
+      flex-wrap:wrap;
+      gap:0.5rem;
+      align-items:center;
+      margin-top:0.35rem;
+      font-size:0.8rem;
+    "
+  >
+    <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+      <a
+        href="/leaderboard/embed?campaign_id=<%= encodeURIComponent(campaignId) %>&weekOffset=<%= safeWeekOffset - 1 %>"
+        style="text-decoration:none; padding:0.2rem 0.6rem; border-radius:999px;
+               border:1px solid #374151; background:#020617; color:#e5e7eb;"
+      >
+        ← Previous week
+      </a>
+      <a
+        href="/leaderboard/embed?campaign_id=<%= encodeURIComponent(campaignId) %>&weekOffset=0"
+        style="text-decoration:none; padding:0.2rem 0.6rem; border-radius:999px;
+               border:1px solid #4b5563; background:#020617; color:#e5e7eb;"
+      >
+        This week
+      </a>
+      <a
+        href="/leaderboard/embed?campaign_id=<%= encodeURIComponent(campaignId) %>&weekOffset=<%= safeWeekOffset + 1 %>"
+        style="text-decoration:none; padding:0.2rem 0.6rem; border-radius:999px;
+               border:1px solid #374151; background:#020617; color:#e5e7eb;"
+      >
+        Next week →
+      </a>
+    </div>
+  </div>
+
+  <p style="font-size:0.9rem; color:#9ca3af; margin-top:0.5rem;">
+    Ranked by weekly total sales for this campaign.
+  </p>
+</div>
+
+<div class="card" style="margin-top:1.5rem;">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Team</th>
+          <th>Total Sales</th>
+          <th>Sales Count</th>
+          <th>KPI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!entries || entries.length === 0) { %>
+          <tr>
+            <td colspan="7" style="text-align:center;">No leaderboard data for this week.</td>
+          </tr>
+        <% } else { %>
+          <% entries.forEach((e, idx) => { %>
+            <tr>
+              <td data-label="Rank">
+                <strong><%= idx + 1 %></strong>
+              </td>
+              <td data-label="Name">
+                <a
+                  href="/admin/users/<%= e.id %>/view"
+                  style="color:#38bdf8; text-decoration:none;"
+                >
+                  <%= e.legal_name || e.email || 'Unnamed' %>
+                </a>
+              </td>
+              <td data-label="Type">
+                <% const type = e.employment_type === 'employee' ? 'Employee' : 'User'; %>
+                <span style="
+                  display:inline-flex;
+                  align-items:center;
+                  padding:0.15rem 0.55rem;
+                  border-radius:999px;
+                  border:1px solid rgba(55,65,81,0.9);
+                  font-size:0.7rem;
+                  text-transform:uppercase;
+                  letter-spacing:0.08em;
+                  color:<%= e.employment_type === 'employee' ? '#4ade80' : '#60a5fa' %>;
+                  background:rgba(15,23,42,0.95);
+                ">
+                  <%= type %>
+                </span>
+              </td>
+              <td data-label="Team"><%= e.team_name || '—' %></td>
+              <td data-label="Total Sales">
+                $<%= (e.total_sales || 0).toFixed(2) %>
+              </td>
+              <td data-label="Sales Count">
+                <%= (e.total_sales_count || 0) %>
+              </td>
+              <td data-label="KPI">
+                <% if (e.kpi_indicators && e.kpi_indicators.length > 0) { %>
+                  <div style="font-size:0.7rem; line-height:1.2;">
+                    <% e.kpi_indicators.forEach((kpi, kIdx) => { %>
+                      <div style="margin-bottom:0.1rem;">
+                        <strong style="font-size:0.65rem;"><%= kpi.label %></strong>
+                        <% if (kIdx === 0 || kpi.indicator_type === 'total_dollars') { %>
+                          <div style="margin-top:0.02rem;">
+                            <% if (kpi.indicator_type === 'total_dollars') { %>
+                              $<%= Number(kpi.target || 0).toFixed(2) %>
+                            <% } else if (kpi.indicator_type === 'sales_count') { %>
+                              <%= Number(kpi.target || 0).toFixed(0) %> sales
+                            <% } else { %>
+                              <%= Number(kpi.target || 0).toFixed(2) %>
+                            <% } %>
+                            <% if (typeof kpi.progress === 'number' && !isNaN(kpi.progress)) { %>
+                              (<%= Math.round(kpi.progress) %>%)
+                            <% } %>
+                          </div>
+                          <%
+                            const onOrAbove = kpi.onOrAbove;
+                            const statusColor = onOrAbove ? '#22c55e' : '#f97316';
+                            const statusText = onOrAbove ? 'On / Above' : 'Below';
+                          %>
+                          <span style="
+                            display:inline-flex;
+                            align-items:center;
+                            padding:0.08rem 0.3rem;
+                            border-radius:999px;
+                            border:1px solid rgba(55,65,81,0.9);
+                            font-size:0.6rem;
+                            text-transform:uppercase;
+                            letter-spacing:0.05em;
+                            color:<%= statusColor %>;
+                            background:rgba(15,23,42,0.95);
+                            margin-top:0.02rem;
+                          ">
+                            <%= statusText %>
+                          </span>
+                        <% } %>
+                      </div>
+                    <% }) %>
+                  </div>
+                <% } else { %>
+                  <span style="color:#6b7280; font-size:0.7rem;">No KPI set</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</div>
+
+<%- include('partials/footer-simple') %>

@@ -1,0 +1,240 @@
+<%- include('./partials/header.ejs') %>
+
+<div class="content">
+  <div style="padding: 0.5rem 0; background-color: #0f172a;">
+    <div style="max-width: 1000px; margin: 0 auto;">
+      <h1 style="color: #f1f5f9; margin-bottom: 30px; font-size: 28px;">Bulk KPI Assignment</h1>
+      
+      <% if (locals.message) { %>
+        <div style="background-color: #10b981; color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+          <%= message %>
+        </div>
+      <% } %>
+
+      <% if (locals.error) { %>
+        <div style="background-color: #ef4444; color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+          <%= error %>
+        </div>
+      <% } %>
+
+      <!-- KPI Configuration -->
+      <form method="POST" action="/admin/bulk-kpi">
+        <div style="background-color: #1e293b; padding: 25px; border-radius: 12px; margin-bottom: 30px; border: 1px solid #334155;">
+          
+          <!-- KPI Type Selection -->
+          <div style="margin-bottom: 20px;">
+            <label style="color: #cbd5e1; font-weight: 600; display: block; margin-bottom: 10px;">KPI Type *</label>
+            <select 
+              name="indicator_type" 
+              required
+              style="
+                width: 100%;
+                padding: 10px;
+                background-color: #0f172a;
+                color: #f1f5f9;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                font-size: 14px;
+              "
+            >
+              <option value="">-- Select KPI Type --</option>
+              <option value="total_dollars">Total Sales ($)</option>
+              <option value="sales_count">Sales Count (#)</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+
+          <!-- Target Value -->
+          <div style="margin-bottom: 20px;">
+            <label style="color: #cbd5e1; font-weight: 600; display: block; margin-bottom: 10px;">Target Value *</label>
+            <input 
+              type="number" 
+              name="target_value" 
+              required
+              placeholder="Enter target value"
+              step="0.01"
+              min="0"
+              style="
+                width: 100%;
+                padding: 10px;
+                background-color: #0f172a;
+                color: #f1f5f9;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                font-size: 14px;
+              "
+            />
+          </div>
+
+          <!-- KPI Label -->
+          <div style="margin-bottom: 20px;">
+            <label style="color: #cbd5e1; font-weight: 600; display: block; margin-bottom: 10px;">KPI Label (optional)</label>
+            <input 
+              type="text" 
+              name="kpi_label" 
+              placeholder="e.g., Weekly Target, Monthly Goal"
+              style="
+                width: 100%;
+                padding: 10px;
+                background-color: #0f172a;
+                color: #f1f5f9;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                font-size: 14px;
+              "
+            />
+          </div>
+
+          <!-- Period Start Date -->
+          <div style="margin-bottom: 20px;">
+            <label style="color: #cbd5e1; font-weight: 600; display: block; margin-bottom: 10px;">Period Start Date (optional)</label>
+            <input 
+              type="date" 
+              name="period_start_date"
+              style="
+                width: 100%;
+                padding: 10px;
+                background-color: #0f172a;
+                color: #f1f5f9;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                font-size: 14px;
+              "
+            />
+          </div>
+
+          <!-- Replace Existing KPIs -->
+          <div style="margin-bottom: 0;">
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+              <input 
+                type="checkbox" 
+                name="replace_existing" 
+                value="true"
+                style="width: 18px; height: 18px; cursor: pointer;"
+              />
+              <span style="color: #cbd5e1; font-weight: 500;">Replace existing KPIs of this type</span>
+            </label>
+            <div style="color: #94a3b8; font-size: 12px; margin-left: 28px; margin-top: 5px;">
+              If checked, will deactivate any existing KPIs of the same type before adding new ones
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Employee Selection -->
+        <div style="background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; overflow: hidden; margin-bottom: 30px;">
+          <div style="background-color: #0f172a; padding: 15px; border-bottom: 1px solid #334155;">
+            <h3 style="color: #f1f5f9; margin: 0; font-size: 16px;">Select Employees/Users</h3>
+          </div>
+
+          <div style="max-height: 400px; overflow-y: auto;">
+            <% if (users && users.length > 0) { %>
+              <% users.forEach((user, idx) => { %>
+                <div style="padding: 12px 15px; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 10px;">
+                  <input 
+                    type="checkbox" 
+                    name="user_ids" 
+                    value="<%= user.id %>"
+                    id="user_<%= idx %>"
+                    style="width: 18px; height: 18px; cursor: pointer;"
+                  />
+                  <label for="user_<%= idx %>" style="flex: 1; color: #f1f5f9; cursor: pointer; margin: 0;">
+                    <div style="font-weight: 500;"><%= user.legal_name %></div>
+                    <div style="font-size: 12px; color: #94a3b8;"><%= user.employment_type === 'employee' ? '👤 Employee' : '🤝 User' %></div>
+                  </label>
+                </div>
+              <% }); %>
+            <% } else { %>
+              <div style="padding: 20px; text-align: center; color: #6b7280;">
+                No employees or users found
+              </div>
+            <% } %>
+          </div>
+
+          <!-- Select All / Deselect All -->
+          <div style="padding: 12px 15px; background-color: #0f172a; border-top: 1px solid #334155; display: flex; gap: 10px;">
+            <button 
+              type="button"
+              onclick="document.querySelectorAll('input[name=user_ids]').forEach(cb => cb.checked = true)"
+              style="
+                padding: 8px 15px;
+                background-color: #475569;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 12px;
+                cursor: pointer;
+                transition: background-color 0.2s;
+              "
+              onmouseover="this.style.backgroundColor='#64748b'"
+              onmouseout="this.style.backgroundColor='#475569'"
+            >
+              Select All
+            </button>
+            <button 
+              type="button"
+              onclick="document.querySelectorAll('input[name=user_ids]').forEach(cb => cb.checked = false)"
+              style="
+                padding: 8px 15px;
+                background-color: #475569;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 12px;
+                cursor: pointer;
+                transition: background-color 0.2s;
+              "
+              onmouseover="this.style.backgroundColor='#64748b'"
+              onmouseout="this.style.backgroundColor='#475569'"
+            >
+              Deselect All
+            </button>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div style="display: flex; gap: 15px;">
+          <button 
+            type="submit" 
+            style="
+              padding: 12px 30px;
+              background-color: #3b82f6;
+              color: white;
+              border: none;
+              border-radius: 8px;
+              font-size: 14px;
+              font-weight: 600;
+              cursor: pointer;
+              transition: background-color 0.2s;
+            "
+            onmouseover="this.style.backgroundColor='#2563eb'"
+            onmouseout="this.style.backgroundColor='#3b82f6'"
+          >
+            Assign KPI to Selected
+          </button>
+          <a 
+            href="/admin/dashboard"
+            style="
+              padding: 12px 30px;
+              background-color: #6b7280;
+              color: white;
+              border: none;
+              border-radius: 8px;
+              font-size: 14px;
+              font-weight: 600;
+              text-decoration: none;
+              display: inline-block;
+              transition: background-color 0.2s;
+            "
+            onmouseover="this.style.backgroundColor='#4b5563'"
+            onmouseout="this.style.backgroundColor='#6b7280'"
+          >
+            Cancel
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<%- include('./partials/footer.ejs') %>

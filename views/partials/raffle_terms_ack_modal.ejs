@@ -1,0 +1,225 @@
+<div class="raffle-terms-ack" data-terms-ack>
+  <button type="button" class="btn" data-terms-open>Open Full Raffle Terms & Conditions</button>
+
+  <div class="raffle-terms-modal" data-terms-modal hidden>
+    <div class="raffle-terms-dialog" role="dialog" aria-modal="true" aria-labelledby="raffleTermsTitle">
+      <div class="raffle-terms-header">
+        <h3 id="raffleTermsTitle">Raffle Terms & Conditions</h3>
+        <button type="button" class="raffle-terms-close" data-terms-close aria-label="Close terms">✕</button>
+      </div>
+
+      <div class="raffle-terms-body" data-terms-scroll tabindex="0">
+        <p><strong>Version:</strong> v1.2<br /><strong>Effective Date:</strong> 12 March 2026</p>
+
+        <p>
+          These Raffle Terms & Conditions govern participation in company-operated raffle draws linked to recorded sales activity.
+          By agreeing below, you confirm that you have read, understood, and accepted these terms.
+        </p>
+
+        <h4>1) Promoter</h4>
+        <p>
+          The raffle is operated by your employing entity and/or contracting entity using the CapantraSales platform (the Promoter).
+          The Promoter administers entry conversion, draw scheduling, winner selection, and prize fulfillment.
+        </p>
+
+        <h4>2) Eligibility</h4>
+        <ol>
+          <li>You must be an active, approved salesperson profile in the platform.</li>
+          <li>You must be in good standing and not suspended or terminated at draw time.</li>
+          <li>You may only participate with your own account and your own recorded activity.</li>
+        </ol>
+
+        <h4>3) Entry Conversion</h4>
+        <ol>
+          <li>Raffle entries are generated from eligible, validated sales data recorded in the platform.</li>
+          <li>Only sales approved under operational rules are converted into entries.</li>
+          <li>Cancellations, reversals, fraud indicators, or invalid records may reduce or remove entries.</li>
+          <li>Entry conversion rules may include campaign, team, period, and status filters set by administrators.</li>
+        </ol>
+
+        <h4>4) Draw Period and Timing</h4>
+        <ol>
+          <li>Each draw has a published entry period and a draw date/time.</li>
+          <li>Entries recorded outside the configured entry period do not count for that draw.</li>
+          <li>Recurring draws may be created automatically according to configured frequency.</li>
+        </ol>
+
+        <h4>5) Winner Selection</h4>
+        <ol>
+          <li>Winners are selected from eligible entries using the platform draw mechanism.</li>
+          <li>The number of winners depends on available prize slots for that draw.</li>
+          <li>Selection outcomes are final unless a material system or data integrity issue is confirmed.</li>
+        </ol>
+
+        <h4>6) Prize Terms</h4>
+        <ol>
+          <li>Prizes are as listed for each draw and may include non-cash and/or cash-equivalent value.</li>
+          <li>Prize values shown are indicative unless explicitly fixed by the Promoter.</li>
+          <li>Prizes are not transferable, exchangeable, or redeemable for alternative value unless the Promoter agrees in writing.</li>
+          <li>If a prize becomes unavailable, the Promoter may substitute a prize of similar value where permitted.</li>
+        </ol>
+
+        <h4>7) Notification and Acceptance</h4>
+        <ol>
+          <li>If you win, your result is shown in your incentives area.</li>
+          <li>You may be required to accept additional winner-specific terms before fulfillment.</li>
+          <li>Failure to complete requested acceptance or verification steps within required timeframes may result in forfeiture.</li>
+        </ol>
+
+        <h4>8) Verification and Compliance</h4>
+        <ol>
+          <li>The Promoter may verify identity, activity records, and eligibility at any time.</li>
+          <li>Any attempt to manipulate results, entries, accounts, or sales data may lead to disqualification.</li>
+          <li>Where disqualification occurs, affected entries and results may be voided.</li>
+        </ol>
+
+        <h4>9) Conduct and Integrity</h4>
+        <ol>
+          <li>You must comply with all workplace, campaign, and legal requirements while participating.</li>
+          <li>Entries generated from non-compliant activity may be removed at the Promoter’s discretion.</li>
+        </ol>
+
+        <h4>10) Tax and Financial Obligations</h4>
+        <p>
+          You are responsible for any personal tax reporting or financial obligations arising from participation or prize receipt,
+          unless applicable law states otherwise.
+        </p>
+
+        <h4>11) Privacy and Audit Logging</h4>
+        <ol>
+          <li>The platform records acceptance metadata including timestamp, IP address, and user agent for audit purposes.</li>
+          <li>Operational and compliance records may be retained to administer the raffle and resolve disputes.</li>
+          <li>Personal information is handled under applicable privacy obligations and internal policies.</li>
+        </ol>
+
+        <h4>12) Liability Limits</h4>
+        <p>
+          To the extent permitted by law, the Promoter is not liable for indirect, incidental, or consequential loss arising from
+          raffle participation, platform downtime, delayed processing, or prize substitution.
+        </p>
+
+        <h4>13) Changes, Suspension, or Cancellation</h4>
+        <ol>
+          <li>The Promoter may amend, pause, or cancel a draw where required for operational, legal, or integrity reasons.</li>
+          <li>Where practical, material changes are communicated in-platform or via authorized channels.</li>
+        </ol>
+
+        <h4>14) Dispute Resolution</h4>
+        <p>
+          Disputes should be submitted through approved support/contact channels with sufficient detail.
+          The Promoter will review platform records and determine an outcome in good faith.
+        </p>
+
+        <h4>15) Acceptance Statement</h4>
+        <p>
+          By ticking the agreement checkbox and submitting, you confirm that you have read these full terms, understood them,
+          and agree to be bound by them for current and future raffle participation on this account.
+        </p>
+      </div>
+
+      <form method="POST" action="/my-raffle-terms/accept" class="raffle-terms-footer" data-terms-form>
+        <input type="hidden" name="redirect_to" value="<%= redirectTo %>" />
+        <label class="raffle-terms-agree">
+          <input type="checkbox" name="acknowledge_terms" value="on" required data-terms-check disabled />
+          I confirm I have read the full raffle terms and conditions and agree to them.
+        </label>
+
+        <div class="raffle-terms-actions">
+          <button type="button" class="btn secondary" data-terms-close>Cancel</button>
+          <button type="submit" class="btn" data-terms-submit disabled>Agree and Continue</button>
+        </div>
+
+        <p class="raffle-terms-progress" data-terms-progress>
+          Scroll to the bottom to unlock agreement.
+        </p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const root = document.querySelector('[data-terms-ack]');
+    if (!root) return;
+
+    const openButton = root.querySelector('[data-terms-open]');
+    const modal = root.querySelector('[data-terms-modal]');
+    const closeButtons = root.querySelectorAll('[data-terms-close]');
+    const scrollPanel = root.querySelector('[data-terms-scroll]');
+    const agreeCheckbox = root.querySelector('[data-terms-check]');
+    const submitButton = root.querySelector('[data-terms-submit]');
+    const progressLabel = root.querySelector('[data-terms-progress]');
+
+    if (!openButton || !modal || !scrollPanel || !agreeCheckbox || !submitButton || !progressLabel) return;
+
+    function resetAgreementState() {
+      scrollPanel.scrollTop = 0;
+      agreeCheckbox.checked = false;
+      agreeCheckbox.disabled = true;
+      submitButton.disabled = true;
+      progressLabel.textContent = 'Scroll to the bottom to unlock agreement.';
+    }
+
+    function hasReachedBottom() {
+      const remaining = scrollPanel.scrollHeight - scrollPanel.scrollTop - scrollPanel.clientHeight;
+      return remaining <= 4;
+    }
+
+    function updateScrollState() {
+      const reachedBottom = hasReachedBottom();
+      agreeCheckbox.disabled = !reachedBottom;
+
+      if (!reachedBottom) {
+        agreeCheckbox.checked = false;
+        submitButton.disabled = true;
+        progressLabel.textContent = 'Scroll to the bottom to unlock agreement.';
+        return;
+      }
+
+      progressLabel.textContent = 'Bottom reached. Tick the checkbox to confirm agreement.';
+      submitButton.disabled = !agreeCheckbox.checked;
+    }
+
+    function openModal() {
+      modal.hidden = false;
+      document.body.classList.add('terms-modal-open');
+      resetAgreementState();
+      setTimeout(function () {
+        scrollPanel.focus();
+      }, 0);
+    }
+
+    function closeModal() {
+      modal.hidden = true;
+      document.body.classList.remove('terms-modal-open');
+    }
+
+    openButton.addEventListener('click', function () {
+      openModal();
+    });
+
+    closeButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        closeModal();
+      });
+    });
+
+    modal.addEventListener('click', function (event) {
+      if (event.target === modal) {
+        closeModal();
+      }
+    });
+
+    scrollPanel.addEventListener('scroll', updateScrollState);
+
+    agreeCheckbox.addEventListener('change', function () {
+      submitButton.disabled = agreeCheckbox.disabled || !agreeCheckbox.checked;
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !modal.hidden) {
+        closeModal();
+      }
+    });
+  })();
+</script>

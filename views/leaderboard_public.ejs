@@ -1,0 +1,205 @@
+<%- include('partials/header-simple') %>
+
+<div class="leaderboard-embed-page">
+  <div class="card">
+    <h1 class="page-title">
+      <%= embedLabel || 'Tablet Leaderboard' %>
+    </h1>
+
+    <p style="font-size:0.9rem; color:#9ca3af; margin-top:0.35rem;">
+      Scope: <strong><%= scopeLabel %></strong>
+    </p>
+
+    <p style="font-size:0.85rem; color:#9ca3af; margin-top:0.35rem;">
+      Week: <strong><%= weekStart %></strong> → <strong><%= weekEnd %></strong>
+    </p>
+
+    <% if (activeRaffleName) { %>
+      <p style="font-size:0.82rem; color:#9ca3af; margin-top:0.25rem;">
+        Current raffle entries shown from: <strong><%= activeRaffleName %></strong>
+      </p>
+    <% } %>
+
+    <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.6rem;">
+      <a href="/leaderboard/embed/<%= encodeURIComponent(token) %>?weekOffset=<%= weekOffset - 1 %>" class="btn secondary">← Previous Week</a>
+      <a href="/leaderboard/embed/<%= encodeURIComponent(token) %>?weekOffset=0" class="btn secondary">This Week</a>
+      <a href="/leaderboard/embed/<%= encodeURIComponent(token) %>?weekOffset=<%= weekOffset + 1 %>" class="btn secondary">Next Week →</a>
+    </div>
+
+    <% if (statusError) { %>
+      <div class="error" style="margin-top:0.8rem;"><%= statusError %></div>
+    <% } %>
+
+    <% if (statusSuccess) { %>
+      <div style="margin-top:0.8rem; padding:0.65rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#86efac; font-size:0.9rem;">
+        <%= statusSuccess %>
+      </div>
+    <% } %>
+  </div>
+
+  <div class="card" style="margin-top:1rem;">
+    <h3 style="margin-top:0;">Current Week Leaderboard + Team Actions</h3>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Name</th>
+            <th>Sales Count</th>
+            <th>Total Sales</th>
+            <th>Raffle Entries</th>
+            <th>Booth</th>
+            <th>Day Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!entries || entries.length === 0) { %>
+            <tr>
+              <td colspan="8" style="text-align:center;">No team members found for this embed scope.</td>
+            </tr>
+          <% } else { %>
+            <% entries.forEach((e, idx) => { %>
+              <tr>
+                <td data-label="Rank"><strong><%= idx + 1 %></strong></td>
+                <td data-label="Name"><%= e.legal_name || e.email || 'Unnamed' %></td>
+                <td data-label="Sales Count"><%= Number(e.total_sales_count) || 0 %></td>
+                <td data-label="Total Sales">$<%= (Number(e.total_sales) || 0).toFixed(2) %></td>
+                <td data-label="Raffle Entries"><%= Number(e.raffle_entries) || 0 %></td>
+                <td data-label="Booth">
+                  <% if (e.booth_signed_in) { %>
+                    <span class="badge badge-success">Signed In</span>
+                    <% if (e.booth_signed_in_at) { %>
+                      <div class="muted small" style="margin-top:0.25rem;"><%= new Date(e.booth_signed_in_at).toLocaleTimeString() %></div>
+                    <% } %>
+                  <% } else { %>
+                    <span class="badge badge-warn">Signed Out</span>
+                  <% } %>
+                </td>
+                <td data-label="Day Status">
+                  <% if (e.day_started) { %>
+                    <span class="badge badge-success">Started</span>
+                    <% if (e.day_started_at) { %>
+                      <div class="muted small" style="margin-top:0.25rem;"><%= new Date(e.day_started_at).toLocaleTimeString() %></div>
+                    <% } %>
+                  <% } else { %>
+                    <span class="badge badge-warn">Not Started</span>
+                  <% } %>
+                </td>
+                <td data-label="Actions">
+                  <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                    <% if (e.booth_signed_in) { %>
+                      <form method="POST" action="/leaderboard/embed/<%= encodeURIComponent(token) %>/booth/sign-out" style="display:inline;">
+                        <input type="hidden" name="user_id" value="<%= e.id %>" />
+                        <input type="hidden" name="weekOffset" value="<%= weekOffset %>" />
+                        <button type="submit" class="btn secondary">Sign Out Booth</button>
+                      </form>
+                    <% } else { %>
+                      <form method="POST" action="/leaderboard/embed/<%= encodeURIComponent(token) %>/booth/sign-in" style="display:inline;">
+                        <input type="hidden" name="user_id" value="<%= e.id %>" />
+                        <input type="hidden" name="weekOffset" value="<%= weekOffset %>" />
+                        <button type="submit" class="btn secondary">Sign In Booth</button>
+                      </form>
+                    <% } %>
+
+                    <% if (e.day_started) { %>
+                      <form method="POST" action="/leaderboard/embed/<%= encodeURIComponent(token) %>/day/end" class="embed-location-form" style="display:inline;">
+                        <input type="hidden" name="user_id" value="<%= e.id %>" />
+                        <input type="hidden" name="weekOffset" value="<%= weekOffset %>" />
+                        <button type="submit" class="btn">End the Day</button>
+                      </form>
+                    <% } else { %>
+                      <form method="POST" action="/leaderboard/embed/<%= encodeURIComponent(token) %>/day/start" class="embed-location-form" style="display:inline;">
+                        <input type="hidden" name="user_id" value="<%= e.id %>" />
+                        <input type="hidden" name="weekOffset" value="<%= weekOffset %>" />
+                        <button type="submit" class="btn">Start the Day</button>
+                      </form>
+                    <% } %>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    async function getPosition() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('Geolocation is not supported on this device.'));
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+          (position) => resolve(position),
+          (err) => reject(err),
+          {
+            enableHighAccuracy: true,
+            timeout: 12000,
+            maximumAge: 0,
+          }
+        );
+      });
+    }
+
+    const forms = Array.from(document.querySelectorAll('.embed-location-form'));
+    forms.forEach((form) => {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const submitButton = form.querySelector('button[type="submit"]');
+        const originalLabel = submitButton ? submitButton.textContent : null;
+
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.textContent = 'Capturing location...';
+        }
+
+        try {
+          const position = await getPosition();
+          const latitude = String(position.coords.latitude);
+          const longitude = String(position.coords.longitude);
+
+          let latInput = form.querySelector('input[name="latitude"]');
+          if (!latInput) {
+            latInput = document.createElement('input');
+            latInput.type = 'hidden';
+            latInput.name = 'latitude';
+            form.appendChild(latInput);
+          }
+
+          let lonInput = form.querySelector('input[name="longitude"]');
+          if (!lonInput) {
+            lonInput = document.createElement('input');
+            lonInput.type = 'hidden';
+            lonInput.name = 'longitude';
+            form.appendChild(lonInput);
+          }
+
+          latInput.value = latitude;
+          lonInput.value = longitude;
+          form.submit();
+        } catch (error) {
+          if (error && error.code === 1) {
+            alert('Location permission is required for Start/End Day actions.');
+          } else {
+            alert('Could not capture location. Please try again.');
+          }
+
+          if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = originalLabel || 'Submit';
+          }
+        }
+      });
+    });
+  })();
+</script>
+
+<%- include('partials/footer-simple') %>

@@ -1,0 +1,34 @@
+  </main>
+
+  <% 
+    const appVersion = typeof version !== 'undefined' ? version : 'v1.1.7';
+  %>
+
+  <footer class="site-footer-simple">
+    <div class="site-footer-inner-simple">
+
+      <!-- COPYRIGHT -->
+      <div class="footer-left">
+        Copyright &copy; <%= new Date().getFullYear() %> Capantra Pty Ltd. All rights reserved.<br>This system has been licenced to Veltrion Group Pty Ltd.
+      </div>
+
+      <!-- VERSION -->
+      <div class="footer-right">
+        <span class="footer-version">Version: <%= appVersion %></span>
+      </div>
+
+    </div>
+  </footer>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then(registrations => {
+          registrations.forEach((registration) => registration.unregister());
+        })
+        .catch(() => {});
+    }
+  </script>
+
+</body>
+</html>

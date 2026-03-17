@@ -1,0 +1,25 @@
+<nav class="main-nav">
+  <ul>
+    <% if (user) { %>
+
+      <% if (user.role === 'admin' || user.role === 'subadmin') { %>
+        <li><a href="/admin">Dashboard</a></li>
+        <li><a href="/admin/campaigns">Campaigns</a></li>
+        <li><a href="/admin/teams">Teams</a></li>
+        <li><a href="/admin/leaderboard-embeds">Leaderboard Embeds</a></li>
+        <li><a href="/admin/my-account">My Account</a></li>
+      <% } else if (user.role === 'user') { %>
+        <li><a href="/my-account">My Account</a></li>
+      <% } else if (user.role === 'owner') { %>
+        <li><a href="/owner/my-account">My Account</a></li>
+        <li><a href="/owner/campaigns">My Campaigns</a></li>
+      <% } %>
+
+      <li class="nav-separator"></li>
+      <li><a href="/logout">Logout</a></li>
+
+    <% } else { %>
+      <li><a href="/login">Login</a></li>
+    <% } %>
+  </ul>
+</nav>

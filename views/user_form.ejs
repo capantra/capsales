@@ -1,0 +1,275 @@
+<%- include('partials/header') %>
+
+<div class="card" style="max-width:880px; margin:0 auto;">
+  <h1 class="page-title">
+    <%= user ? 'Edit Contractor / Employee' : 'Add Contractor / Employee' %>
+  </h1>
+  <p style="font-size:0.9rem; color:#9ca3af; margin-top:0.3rem;">
+    Create either a Contractor (with Multiply & Bond) or an Employee (with Hourly Rate). Both are standard user accounts.
+  </p>
+
+  <% if (error) { %>
+    <div class="error"><%= error %></div>
+  <% } %>
+
+  <form method="POST" action="<%= user ? ('/admin/users/' + user.id + '/edit') : '/admin/users/new' %>">
+    <div class="form-grid">
+
+      <!-- ENGAGEMENT TYPE -->
+      <div class="form-group">
+        <label for="employment_type">Engagement Type</label>
+        <select id="employment_type" name="employment_type" required>
+          <option value="user"
+            <%= !user || user.employment_type === 'user' || user.employment_type === 'contractor' ? 'selected' : '' %>>
+            Contractor
+          </option>
+          <option value="employee"
+            <%= user && user.employment_type === 'employee' ? 'selected' : '' %>>
+            Employee
+          </option>
+        </select>
+      </div>
+
+      <!-- LOGIN EMAIL -->
+      <div class="form-group">
+        <label for="login_email">Login Email (username)</label>
+        <input
+          id="login_email"
+          name="login_email"
+          type="email"
+          required
+          placeholder="login@company.com"
+          value="<%= user && (user.login_email || user.email) ? (user.login_email || user.email) : '' %>"
+        />
+      </div>
+
+      <!-- PASSWORD -->
+      <div class="form-group">
+        <label for="password"><%= user ? 'Password (leave blank to keep existing)' : 'Password' %></label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          <%= user ? '' : 'required' %>
+          placeholder="<%= user ? '••••••••' : 'Set a login password' %>"
+        />
+      </div>
+
+      <!-- LEGAL NAME -->
+      <div class="form-group">
+        <label for="legal_name">Legal Name</label>
+        <input
+          id="legal_name"
+          name="legal_name"
+          type="text"
+          required
+          placeholder="Legal name of the contractor/employee"
+          value="<%= user && user.legal_name ? user.legal_name : '' %>"
+        />
+      </div>
+
+      <!-- TEAM -->
+      <div class="form-group">
+        <label for="team_id">Team</label>
+        <select id="team_id" name="team_id">
+          <option value="">— None —</option>
+          <% (teams || []).forEach(t => { %>
+            <option value="<%= t.id %>"
+              <%= user && user.team_id === t.id ? 'selected' : '' %>>
+              <%= t.name %>
+            </option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- CAMPAIGN -->
+      <div class="form-group">
+        <label for="campaign_id">Campaign</label>
+        <select id="campaign_id" name="campaign_id">
+          <option value="">— None —</option>
+          <% (campaigns || []).forEach(c => { %>
+            <option value="<%= c.id %>"
+              <%= user && user.campaign_id === c.id ? 'selected' : '' %>>
+              <%= c.name %>
+            </option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- START DATE -->
+      <div class="form-group">
+        <label for="start_date">Start Date</label>
+        <input
+          id="start_date"
+          name="start_date"
+          type="date"
+          value="<%= user && user.start_date ? user.start_date : '' %>"
+        />
+      </div>
+
+      <!-- EMAIL (contact) -->
+      <div class="form-group">
+        <label for="email">Contact Email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          placeholder="contact@company.com"
+          value="<%= user && (user.login_email || user.email) ? (user.login_email || user.email) : '' %>"
+        />
+      </div>
+
+      <!-- PHONE -->
+      <div class="form-group">
+        <label for="phone">Phone</label>
+        <input
+          id="phone"
+          name="phone"
+          type="text"
+          placeholder="Mobile or contact phone"
+          value="<%= user && user.phone ? user.phone : '' %>"
+        />
+      </div>
+
+      <!-- ADDRESS -->
+      <div class="form-group" style="grid-column:1 / -1;">
+        <label for="address">Address</label>
+        <input
+          id="address"
+          name="address"
+          type="text"
+          placeholder="Street, suburb, state, postcode"
+          value="<%= user && user.address ? user.address : '' %>"
+        />
+      </div>
+
+      <!-- ABN (User optional, Employee not required) -->
+      <div class="form-group user-only">
+        <label for="abn">ABN (Contractors only)</label>
+        <input
+          id="abn"
+          name="abn"
+          type="text"
+          placeholder="ABN"
+          value="<%= user && user.abn ? user.abn : '' %>"
+        />
+      </div>
+
+      <!-- BANK INFO (User only) -->
+      <div class="form-group user-only">
+        <label for="bank_account_name">Bank Account Name</label>
+        <input
+          id="bank_account_name"
+          name="bank_account_name"
+          type="text"
+          placeholder="Account name"
+          value="<%= user && user.bank_account_name ? user.bank_account_name : '' %>"
+        />
+      </div>
+
+      <div class="form-group user-only">
+        <label for="bank_bsb">BSB</label>
+        <input
+          id="bank_bsb"
+          name="bank_bsb"
+          type="text"
+          placeholder="BSB"
+          value="<%= user && user.bank_bsb ? user.bank_bsb : '' %>"
+        />
+      </div>
+
+      <div class="form-group user-only">
+        <label for="bank_account_number">Account Number</label>
+        <input
+          id="bank_account_number"
+          name="bank_account_number"
+          type="text"
+          placeholder="Account number"
+          value="<%= user && user.bank_account_number ? user.bank_account_number : '' %>"
+        />
+      </div>
+
+      <!-- CONTRACTOR MULTIPLY & BOND -->
+      <div class="form-group user-only">
+        <label for="compensation">Multiply (Contractors)</label>
+        <input
+          id="compensation"
+          name="compensation"
+          type="number"
+          step="0.01"
+          min="0"
+          placeholder="e.g. 4"
+          value="<%= user && user.compensation ? user.compensation : '' %>"
+        />
+      </div>
+
+      <div class="form-group user-only">
+        <label for="bond_percentage">Bond % (Contractors)</label>
+        <input
+          id="bond_percentage"
+          name="bond_percentage"
+          type="number"
+          step="0.01"
+          min="0"
+          placeholder="e.g. 10"
+          value="<%= user && user.bond_percentage ? user.bond_percentage : '' %>"
+        />
+      </div>
+
+      <!-- EMPLOYEE HOURLY RATE -->
+      <div class="form-group employee-only">
+        <label for="hourly_rate">Hourly Rate (Employees)</label>
+        <input
+          id="hourly_rate"
+          name="hourly_rate"
+          type="number"
+          step="0.01"
+          min="0"
+          placeholder="e.g. 35.00"
+          value="<%= user && user.hourly_rate ? user.hourly_rate : '' %>"
+        />
+      </div>
+
+      <div class="form-group employee-only">
+        <label for="sales_role">Role (Employees)</label>
+        <select id="sales_role" name="sales_role">
+          <option value="junior_sales_representative" <%= !user || !user.sales_role || user.sales_role === 'junior_sales_representative' ? 'selected' : '' %>>Junior Sales Representative</option>
+          <option value="senior_sales_representative" <%= user && user.sales_role === 'senior_sales_representative' ? 'selected' : '' %>>Senior Sales Representative</option>
+          <option value="team_leader" <%= user && user.sales_role === 'team_leader' ? 'selected' : '' %>>Team Leader</option>
+          <option value="manager" <%= user && user.sales_role === 'manager' ? 'selected' : '' %>>Manager</option>
+        </select>
+      </div>
+
+    </div>
+
+    <button type="submit" class="btn" style="margin-top:0.9rem;">
+      <%= user ? 'Save Changes' : 'Create' %>
+    </button>
+  </form>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const typeSelect = document.getElementById('employment_type');
+    const userFields = document.querySelectorAll('.user-only');
+    const employeeFields = document.querySelectorAll('.employee-only');
+
+    function updateVisibility() {
+      const value = typeSelect.value;
+      const isEmployee = value === 'employee';
+
+      userFields.forEach(el => {
+        el.style.display = isEmployee ? 'none' : '';
+      });
+
+      employeeFields.forEach(el => {
+        el.style.display = isEmployee ? '' : 'none';
+      });
+    }
+
+    typeSelect.addEventListener('change', updateVisibility);
+    updateVisibility(); // initial state
+  });
+</script>
+
+<%- include('partials/footer') %>

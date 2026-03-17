@@ -1,0 +1,107 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1><%= team.name %></h1>
+      <div class="card-header-subtitle">
+        Weekly Team Performance: <strong><%= weekStart %></strong> to <strong><%= weekEnd %></strong>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-top:0.75rem;">
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <a href="/admin/teams" class="btn secondary">Back to Teams</a>
+      <a href="/admin/teams/<%= team.id %>/edit" class="btn secondary">Edit Team</a>
+      <a
+        href="/reports/pdf?report_by=team&entity_id=<%= team.id %>&weekOffset=<%= weekOffset %>"
+        class="btn secondary"
+      >
+        Download Team PDF
+      </a>
+    </div>
+
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <a class="btn secondary" href="/admin/teams/<%= team.id %>/view?weekOffset=<%= weekOffset - 1 %>">← Previous Week</a>
+      <a class="btn secondary" href="/admin/teams/<%= team.id %>/view?weekOffset=<%= weekOffset + 1 %>">Next Week →</a>
+    </div>
+  </div>
+
+  <div style="margin-top:0.85rem; color:#4b5563; font-size:0.92rem;">
+    <strong>Campaign:</strong> <%= teamCampaign ? teamCampaign.name : '—' %>
+    <% if (team.description) { %>
+      <span style="margin-left:0.75rem;"><strong>Description:</strong> <%= team.description %></span>
+    <% } %>
+  </div>
+
+  <div class="kpi-row" style="margin-top:1rem;">
+    <div class="kpi">
+      <span>Team Members</span>
+      <strong><%= (memberRows || []).length %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Sales Count</span>
+      <strong><%= totals.totalSalesCount || 0 %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Sales</span>
+      <strong>$<%= (Number(totals.totalSales) || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Revenue</span>
+      <strong>$<%= (Number(totals.totalRevenue) || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Cost</span>
+      <strong>$<%= (Number(totals.totalCost) || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Profit</span>
+      <strong>$<%= (Number(totals.totalProfit) || 0).toFixed(2) %></strong>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Team Members Breakdown</h3>
+
+  <% if (!memberRows || memberRows.length === 0) { %>
+    <p class="muted" style="margin:0;">No active members in this team.</p>
+  <% } else { %>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Campaign</th>
+            <th>Sales Count</th>
+            <th>Total Sales</th>
+            <th>Revenue</th>
+            <th>Cost</th>
+            <th>Profit</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% memberRows.forEach((row) => { %>
+            <tr>
+              <td>
+                <a href="/admin/users/<%= row.id %>/view" class="link"><%= row.legal_name %></a>
+              </td>
+              <td><%= row.employment_type === 'employee' ? 'Employee' : 'User' %></td>
+              <td><%= row.campaign_name || '—' %></td>
+              <td><%= Number(row.total_sales_count) || 0 %></td>
+              <td>$<%= (Number(row.total_sales) || 0).toFixed(2) %></td>
+              <td>$<%= (Number(row.revenue) || 0).toFixed(2) %></td>
+              <td>$<%= (Number(row.cost) || 0).toFixed(2) %></td>
+              <td>$<%= (Number(row.profit) || 0).toFixed(2) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/footer') %>

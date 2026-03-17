@@ -1,0 +1,38 @@
+{
+  "name": "capantra-sales",
+  "version": "1.2.0",
+  "description": "CapantraSALES module: sales/field agent management with P&L, onboarding, KPIs, leaderboards, questionnaires, rosters and PWA support",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "migrate": "node scripts/migrate-db.js",
+    "smoke:core": "node scripts/smoke-core-actions.js"
+  },
+  "keywords": [
+    "user",
+    "node",
+    "express",
+    "management",
+    "pwa",
+    "roster",
+    "questionnaire"
+  ],
+  "author": "Capantra Pty Ltd",
+  "license": "MIT",
+  "dependencies": {
+    "aws-sdk": "^2.1693.0",
+    "bcrypt": "^6.0.0",
+    "dotenv": "^17.2.3",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "express-session": "^1.18.2",
+    "multer": "^2.0.2",
+    "pdfkit": "^0.17.2",
+    "pg": "^8.11.3",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  }
+}

@@ -1,0 +1,256 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">Reports</h1>
+  <p class="muted" style="margin-top:0.25rem;">
+    Generate reports by Team, Campaign, or Individual with custom date ranges and PDF export.
+    <% if (typeof isAdmin !== 'undefined' && isAdmin) { %>
+      You can report across all active users and employees.
+    <% } else if (typeof currentTeamName !== 'undefined' && currentTeamName) { %>
+      Your visibility is scoped to your team: <strong><%= currentTeamName %></strong>.
+    <% } else { %>
+      Your visibility is scoped to your own performance.
+    <% } %>
+  </p>
+
+  <form method="GET" action="/reports" style="margin-top:1rem;">
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="report_by">Report By</label>
+        <select id="report_by" name="report_by">
+          <option value="team" <%= reportBy === 'team' ? 'selected' : '' %>>Team</option>
+          <option value="campaign" <%= reportBy === 'campaign' ? 'selected' : '' %>>Campaign</option>
+          <option value="person" <%= reportBy === 'person' ? 'selected' : '' %>>Individual</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="entity_id">Scope</label>
+        <select id="entity_id" name="entity_id">
+          <option value="">All</option>
+          <% (reportEntityOptions || []).forEach((option) => { %>
+            <option value="<%= option.id %>" <%= String(selectedEntityId || '') === String(option.id) ? 'selected' : '' %>><%= option.label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="start_date">Start Date</label>
+        <input id="start_date" name="start_date" type="date" value="<%= startDate %>" required />
+      </div>
+
+      <div class="form-group">
+        <label for="end_date">End Date</label>
+        <input id="end_date" name="end_date" type="date" value="<%= endDate %>" required />
+      </div>
+    </div>
+
+    <div style="display:flex; gap:0.55rem; flex-wrap:wrap; margin-top:0.8rem;">
+      <button type="submit" class="btn">Apply Filters</button>
+      <button
+        type="submit"
+        class="btn secondary"
+        formaction="/reports/pdf"
+        formmethod="GET"
+      >
+        Download PDF Report
+      </button>
+    </div>
+  </form>
+
+  <div class="kpi-row" style="margin-top:1rem;">
+    <div class="kpi">
+      <span>Scope</span>
+      <strong><%= selectedEntityLabel || 'All' %></strong>
+    </div>
+    <div class="kpi">
+      <span>People Included</span>
+      <strong><%= (entries || []).length %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Sales Count</span>
+      <strong><%= totals.totalSalesCount || 0 %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Sales</span>
+      <strong>$<%= (Number(totals.totalSales) || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Revenue</span>
+      <strong>$<%= (Number(totals.totalRevenue) || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Cost</span>
+      <strong>$<%= (Number(totals.totalCost) || 0).toFixed(2) %></strong>
+    </div>
+    <div class="kpi">
+      <span>Total Profit</span>
+      <strong>$<%= (Number(totals.totalProfit) || 0).toFixed(2) %></strong>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Result Details</h3>
+  <p class="muted" style="margin-top:0.2rem; margin-bottom:0.8rem;">
+    Period: <strong><%= weekStart %></strong> to <strong><%= weekEnd %></strong>
+  </p>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Team</th>
+          <th>Campaign</th>
+          <th>Booth In</th>
+          <th>Booth Out</th>
+          <th>Day Start</th>
+          <th>Day End</th>
+          <th>Sales Count</th>
+          <th>Total Sales</th>
+          <th>Revenue</th>
+          <th>Cost</th>
+          <th>Profit</th>
+          <th>KPI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!entries || entries.length === 0) { %>
+          <tr>
+            <td colspan="15" style="text-align:center;">No report data for the selected filters.</td>
+          </tr>
+        <% } else { %>
+          <% entries.forEach((e, idx) => { %>
+            <tr>
+              <td data-label="Rank">
+                <strong><%= idx + 1 %></strong>
+              </td>
+
+              <td data-label="Name">
+                <% if (isAdmin) { %>
+                  <a
+                    href="/admin/users/<%= e.id %>/view"
+                    class="link"
+                  >
+                    <%= e.legal_name || e.email || 'Unnamed' %>
+                  </a>
+                <% } else { %>
+                  <%= e.legal_name || e.email || 'Unnamed' %>
+                <% } %>
+              </td>
+
+              <td data-label="Type">
+                <% const isEmployee = e.employment_type === 'employee'; %>
+                <span class="badge <%= isEmployee ? 'badge-success' : 'badge-info' %>">
+                  <%= isEmployee ? 'Employee' : 'User' %>
+                </span>
+              </td>
+
+              <td data-label="Team"><%= e.team_name || '—' %></td>
+              <td data-label="Campaign"><%= e.campaign_name || '—' %></td>
+              <td data-label="Booth In"><%= e.booth_first_sign_in ? new Date(e.booth_first_sign_in).toLocaleString() : '—' %></td>
+              <td data-label="Booth Out"><%= e.booth_last_sign_out ? new Date(e.booth_last_sign_out).toLocaleString() : '—' %></td>
+              <td data-label="Day Start"><%= e.first_day_start ? new Date(e.first_day_start).toLocaleString() : '—' %></td>
+              <td data-label="Day End"><%= e.last_day_end ? new Date(e.last_day_end).toLocaleString() : '—' %></td>
+              <td data-label="Sales Count"><%= Number(e.total_sales_count) || 0 %></td>
+
+              <td data-label="Total Sales">
+                $<%= (e.total_sales || 0).toFixed(2) %>
+              </td>
+
+              <td data-label="Revenue">$<%= (e.revenue || 0).toFixed(2) %></td>
+              <td data-label="Cost">$<%= (e.cost || 0).toFixed(2) %></td>
+              <td data-label="Profit">$<%= (e.profit || 0).toFixed(2) %></td>
+
+              <td data-label="KPI">
+                <% if (e.kpi_target && e.kpi_target > 0) { %>
+                  $<%= e.kpi_target.toFixed(2) %>
+                  <% if (typeof e.kpi_progress === 'number' && !isNaN(e.kpi_progress)) { %>
+                    (<%= Math.round(e.kpi_progress) %>%)
+                  <% } %>
+
+                  <% if (e.kpi_label) { %>
+                    <div class="muted small" style="margin-top:0.15rem;">
+                      <%= e.kpi_label %>
+                    </div>
+                  <% } %>
+
+                  <%
+                    const onOrAbove = e.on_or_above_kpi;
+                    const statusText = onOrAbove ? 'On / Above Target' : 'Below Target';
+                  %>
+
+                  <div style="margin-top:0.25rem;">
+                    <span class="badge <%= onOrAbove ? 'badge-success' : 'badge-warn' %>">
+                      <%= statusText %>
+                    </span>
+                  </div>
+                <% } else { %>
+                  <span class="muted">No KPI set</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const reportBySelect = document.getElementById('report_by');
+    const entitySelect = document.getElementById('entity_id');
+    if (!reportBySelect || !entitySelect) return;
+
+    const optionsByType = {
+      team: <%- JSON.stringify((teamOptions || []).map((team) => ({ id: team.id, label: team.name }))) %>,
+      campaign: <%- JSON.stringify((campaignOptions || []).map((campaign) => ({ id: campaign.id, label: campaign.name }))) %>,
+      person: <%- JSON.stringify((personOptions || []).map((person) => ({ id: person.id, label: person.label }))) %>,
+    };
+
+    const selectedEntityId = '<%= String(selectedEntityId || '') %>';
+
+    function renderScopeOptions(reportType, preserveSelection) {
+      const options = optionsByType[reportType] || [];
+      const previousValue = preserveSelection ? entitySelect.value : '';
+
+      entitySelect.innerHTML = '';
+
+      const allOption = document.createElement('option');
+      allOption.value = '';
+      allOption.textContent = 'All';
+      entitySelect.appendChild(allOption);
+
+      options.forEach((option) => {
+        const item = document.createElement('option');
+        item.value = String(option.id);
+        item.textContent = option.label || 'Unnamed';
+        entitySelect.appendChild(item);
+      });
+
+      if (preserveSelection && previousValue && options.some((option) => String(option.id) === previousValue)) {
+        entitySelect.value = previousValue;
+        return;
+      }
+
+      if (!preserveSelection && selectedEntityId && options.some((option) => String(option.id) === selectedEntityId)) {
+        entitySelect.value = selectedEntityId;
+        return;
+      }
+
+      entitySelect.value = '';
+    }
+
+    renderScopeOptions(reportBySelect.value || 'person', false);
+
+    reportBySelect.addEventListener('change', function () {
+      renderScopeOptions(reportBySelect.value || 'person', false);
+    });
+  })();
+</script>
+
+<%- include('partials/footer') %>

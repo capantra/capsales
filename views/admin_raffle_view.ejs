@@ -1,0 +1,339 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1><%= raffle.name %></h1>
+      <div class="card-header-subtitle">
+        <% const repeatLabel = raffle.repeat_frequency === 'biweekly'
+          ? '2-weekly'
+          : raffle.repeat_frequency === 'monthly'
+            ? 'Monthly'
+            : raffle.repeat_frequency === 'quarterly'
+              ? 'Quarterly'
+              : raffle.repeat_frequency === 'yearly'
+                ? 'Yearly'
+                : 'None'; %>
+        Entry window: <strong><%= raffle.start_date %></strong> → <strong><%= raffle.end_date %></strong> | Draw: <strong><%= raffle.draw_date %></strong> | Repeat: <strong><%= repeatLabel %></strong>
+      </div>
+    </div>
+  </div>
+
+  <% if (statusError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= statusError %></div>
+  <% } %>
+
+  <% if (statusSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#166534; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <div class="kpi-row" style="margin-top:1rem;">
+    <div class="kpi">
+      <span>Total Entries</span>
+      <strong><%= totalEntries %></strong>
+    </div>
+    <div class="kpi">
+      <span>Participants</span>
+      <strong><%= participants %></strong>
+    </div>
+    <div class="kpi">
+      <span>Prize Count</span>
+      <strong><%= (prizes || []).length %></strong>
+    </div>
+    <div class="kpi">
+      <span>Status</span>
+      <strong style="text-transform:capitalize;"><%= raffle.status %></strong>
+    </div>
+  </div>
+
+  <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <a href="/admin/raffles"><button class="btn secondary" type="button">Back to Draws</button></a>
+    <a href="/admin/raffles/history"><button class="btn secondary" type="button">Prize History</button></a>
+    <form method="POST" action="/admin/raffles/<%= raffle.id %>/send-teams-summary" style="display:inline;">
+      <button class="btn secondary" type="submit">Send Teams Summary</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Edit Draw</h3>
+  <form method="POST" action="/admin/raffles/save">
+    <input type="hidden" name="id" value="<%= raffle.id %>" />
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="edit_name">Draw Name</label>
+        <input id="edit_name" name="name" type="text" value="<%= raffle.name %>" required />
+      </div>
+
+      <div class="form-group">
+        <label for="edit_start_date">Entry Start</label>
+        <input id="edit_start_date" name="start_date" type="date" value="<%= raffle.start_date %>" required />
+      </div>
+
+      <div class="form-group">
+        <label for="edit_end_date">Entry End</label>
+        <input id="edit_end_date" name="end_date" type="date" value="<%= raffle.end_date %>" required />
+      </div>
+
+      <div class="form-group">
+        <label for="edit_draw_date">Draw Date</label>
+        <input id="edit_draw_date" name="draw_date" type="date" value="<%= raffle.draw_date %>" required />
+      </div>
+
+      <div class="form-group">
+        <label for="edit_status">Status</label>
+        <select id="edit_status" name="status">
+          <option value="draft" <%= raffle.status === 'draft' ? 'selected' : '' %>>Draft</option>
+          <option value="active" <%= raffle.status === 'active' ? 'selected' : '' %>>Active</option>
+          <option value="entries_generated" <%= raffle.status === 'entries_generated' ? 'selected' : '' %>>Entries Generated</option>
+          <option value="drawn" <%= raffle.status === 'drawn' ? 'selected' : '' %>>Drawn</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_repeat_frequency">Repeat</label>
+        <select id="edit_repeat_frequency" name="repeat_frequency">
+          <option value="none" <%= (raffle.repeat_frequency || 'none') === 'none' ? 'selected' : '' %>>Do not repeat</option>
+          <option value="biweekly" <%= raffle.repeat_frequency === 'biweekly' ? 'selected' : '' %>>2-weekly</option>
+          <option value="monthly" <%= raffle.repeat_frequency === 'monthly' ? 'selected' : '' %>>Monthly</option>
+          <option value="quarterly" <%= raffle.repeat_frequency === 'quarterly' ? 'selected' : '' %>>Quarterly</option>
+          <option value="yearly" <%= raffle.repeat_frequency === 'yearly' ? 'selected' : '' %>>Yearly</option>
+        </select>
+      </div>
+
+      <div class="form-group" style="grid-column:1 / -1;">
+        <label for="edit_notes">Notes</label>
+        <textarea id="edit_notes" name="notes" rows="3" placeholder="Optional internal notes"><%= raffle.notes || '' %></textarea>
+      </div>
+    </div>
+
+    <button class="btn" type="submit">Save Draw Changes</button>
+  </form>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Prizes</h3>
+  <form method="POST" action="/admin/raffles/<%= raffle.id %>/prizes/save">
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="position">Position</label>
+        <input id="position" name="position" type="number" min="1" step="1" required />
+      </div>
+      <div class="form-group">
+        <label for="description">Description</label>
+        <input id="description" name="description" type="text" placeholder="$300 gift card" required />
+      </div>
+      <div class="form-group">
+        <label for="value">Value ($)</label>
+        <input id="value" name="value" type="number" min="0" step="0.01" value="0" />
+      </div>
+    </div>
+    <button class="btn" type="submit">Add Prize</button>
+  </form>
+
+  <% if (prizes && prizes.length > 0) { %>
+    <div style="overflow-x:auto; margin-top:1rem;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Position</th>
+            <th>Description</th>
+            <th>Value</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% prizes.forEach((prize) => { %>
+            <tr>
+              <td><%= prize.position %></td>
+              <td><%= prize.description %></td>
+              <td>$<%= (Number(prize.value) || 0).toFixed(2) %></td>
+              <td>
+                <form method="POST" action="/admin/raffles/<%= raffle.id %>/prizes/<%= prize.id %>/delete" style="display:inline;">
+                  <button class="btn secondary" type="submit">Remove</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Entry Generation</h3>
+  <p style="margin-top:0; color:#6b7280; font-size:0.9rem;">
+    Entries are generated from verified sales in the raffle period. Rule: 1 sale count = 1 entry.
+  </p>
+
+  <form method="POST" action="/admin/raffles/<%= raffle.id %>/generate-entries">
+    <div class="form-group">
+      <label for="golden_ticket_users">Golden Ticket Users (optional)</label>
+      <textarea id="golden_ticket_users" name="golden_ticket_users" rows="3" placeholder="Comma-separated user UUIDs"></textarea>
+      <small style="color:#6b7280;">Golden ticket doubles entries for listed users (bonus = base entries).</small>
+    </div>
+    <button class="btn" type="submit">Generate Entries</button>
+  </form>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Leaderboard</h3>
+  <% if (!leaderboard || leaderboard.length === 0) { %>
+    <p style="color:#6b7280; margin:0;">No entries generated yet.</p>
+  <% } else { %>
+    <div style="overflow-x:auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Name</th>
+            <th>Base</th>
+            <th>Bonus</th>
+            <th>Total Entries</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% leaderboard.forEach((row, index) => { %>
+            <tr>
+              <td><%= index + 1 %></td>
+              <td><%= row.legal_name %></td>
+              <td><%= row.base_entries %></td>
+              <td><%= row.bonus_entries %></td>
+              <td><strong><%= row.total_entries %></strong></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Run Draw</h3>
+  <p style="margin-top:0; color:#6b7280; font-size:0.9rem;">
+    Draw uses secure server-side randomisation. Winners are removed from subsequent prize rounds.
+  </p>
+
+  <form method="POST" action="/admin/raffles/<%= raffle.id %>/draw" style="margin-bottom:0.75rem;">
+    <button class="btn" type="submit" <%= drawResults && drawResults.length > 0 ? 'disabled' : '' %>>
+      <%= drawResults && drawResults.length > 0 ? 'Draw Completed' : 'Run Secure Draw' %>
+    </button>
+  </form>
+
+  <div style="border:1px solid #e5e7eb; border-radius:10px; padding:0.8rem; margin-top:0.8rem;">
+    <div style="font-size:0.85rem; color:#6b7280; margin-bottom:0.4rem;">Live Draw Screen (Animation)</div>
+    <div id="liveTicket" style="font-size:1.8rem; font-weight:700; color:#2563eb;">-</div>
+    <button id="liveDrawButton" class="btn secondary" type="button" style="margin-top:0.6rem;" <%= drawResults && drawResults.length > 0 ? 'disabled' : '' %>>
+      Start Live Draw
+    </button>
+    <div id="liveDrawResult" style="margin-top:0.6rem; font-size:0.9rem; color:#111827;"></div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Prize History</h3>
+  <% if (!drawResults || drawResults.length === 0) { %>
+    <p style="color:#6b7280; margin:0;">No draw results yet.</p>
+  <% } else { %>
+    <div style="overflow-x:auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Position</th>
+            <th>Winner</th>
+            <th>Prize</th>
+            <th>Ticket</th>
+            <th>Drawn At</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% drawResults.forEach((result) => { %>
+            <tr>
+              <td><%= result.position %></td>
+              <td><%= result.legal_name %></td>
+              <td>
+                <%= result.prize_description || '-' %>
+                <% if (result.prize_value != null) { %>
+                  ($<%= (Number(result.prize_value) || 0).toFixed(2) %>)
+                <% } %>
+              </td>
+              <td><%= result.winning_ticket %> / <%= result.total_tickets %></td>
+              <td><%= result.drawn_at %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<script>
+  (function () {
+    const button = document.getElementById('liveDrawButton');
+    if (!button) return;
+
+    const liveTicket = document.getElementById('liveTicket');
+    const liveResult = document.getElementById('liveDrawResult');
+    const totalEntries = <%= Number(totalEntries || 0) %>;
+    const hasResults = <%= (drawResults && drawResults.length > 0) ? 'true' : 'false' %>;
+
+    if (hasResults) return;
+
+    button.addEventListener('click', async function () {
+      if (!Number.isFinite(totalEntries) || totalEntries <= 0) {
+        liveResult.textContent = 'Generate entries before running the live draw.';
+        return;
+      }
+
+      button.disabled = true;
+      liveResult.textContent = 'Spinning...';
+
+      const startedAt = Date.now();
+      const durationMs = 2000;
+
+      const timer = setInterval(() => {
+        const randomTicket = Math.floor(Math.random() * totalEntries) + 1;
+        liveTicket.textContent = randomTicket;
+        if (Date.now() - startedAt >= durationMs) {
+          clearInterval(timer);
+        }
+      }, 75);
+
+      await new Promise((resolve) => setTimeout(resolve, durationMs + 50));
+
+      try {
+        const response = await fetch('/api/v1/raffles/<%= raffle.id %>/draw', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+
+        const payload = await response.json();
+        if (!response.ok) {
+          liveResult.textContent = payload.error || 'Draw failed.';
+          button.disabled = false;
+          return;
+        }
+
+        const first = payload.winners && payload.winners[0] ? payload.winners[0] : null;
+        if (first) {
+          liveTicket.textContent = first.ticket;
+          liveResult.textContent = `Winner: ${first.employee} (Ticket ${first.ticket})`;
+        } else {
+          liveResult.textContent = 'Draw completed.';
+        }
+
+        setTimeout(() => window.location.reload(), 1200);
+      } catch (_err) {
+        liveResult.textContent = 'Network error while running draw.';
+        button.disabled = false;
+      }
+    });
+  })();
+</script>
+
+<%- include('partials/footer') %>

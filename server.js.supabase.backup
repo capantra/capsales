@@ -1,0 +1,2321 @@
+// server.js
+
+require('dotenv').config();
+
+const path = require('path');
+const express = require('express');
+const session = require('express-session');
+const bcrypt = require('bcrypt');
+const multer = require('multer');
+const { randomUUID } = require('crypto');
+const { createClient } = require('@supabase/supabase-js');
+
+// Local helpers
+const { getWeekRangeTZ, formatDateDDMMYYYY } = require('./lib/date');
+const { calculateUserFinancials } = require('./lib/finance');
+
+const app = express();
+
+// ---------- Supabase ----------
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error(
+    'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY in .env'
+  );
+  process.exit(1);
+}
+
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+// ---------- Multi-tenant org scoping (forward-compatible) ----------
+const DEFAULT_ORG_ID = process.env.DEFAULT_ORG_ID || 'default';
+let ORG_SCOPING_SUPPORTED = true;
+
+/**
+ * Probe whether the connected database tables support an `org_id` column.
+ * If the column doesn't exist, we disable scoping so the app continues to run
+ * against older schemas.
+ */
+async function probeOrgScoping() {
+  try {
+    const probe = await fromOrg(req, 'teams')
+      .select('id')
+      .eq('org_id', '__probe__')
+      .limit(1);
+
+    if (probe?.error && String(probe.error.message || probe.error).toLowerCase().includes('org_id')) {
+      ORG_SCOPING_SUPPORTED = false;
+      console.warn('[org] org_id column not detected; running in single-tenant compatibility mode');
+      return;
+    }
+    ORG_SCOPING_SUPPORTED = true;
+  } catch (e) {
+    // In doubt, stay compatible.
+    ORG_SCOPING_SUPPORTED = false;
+    console.warn('[org] probe failed; running in single-tenant compatibility mode');
+  }
+}
+
+function getRequestOrgId(req) {
+  return (req?.session?.user?.org_id) || DEFAULT_ORG_ID;
+}
+
+function fromOrg(req, table) {
+  const q = supabase.from(table);
+  if (ORG_SCOPING_SUPPORTED && getRequestOrgId(req)) {
+    return q.eq('org_id', getRequestOrgId(req));
+  }
+  return q;
+}
+
+// ---------- Express Setup ----------
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+
+// ---------- Sessions ----------
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || 'change_this_secret',
+    resave: false,
+    saveUninitialized: false,
+  })
+);
+
+// Make user available in all views
+app.use((req, res, next) => {
+  res.locals.user = req.session.user || null;
+  res.locals.orgId = getRequestOrgId(req);
+  next();
+});
+
+
+// ---------- Date helpers (timezone-safe; default Australia/Perth) ----------
+function getWeekRange(offsetWeeks = 0) {
+  return getWeekRangeTZ(offsetWeeks);
+}
+
+function getCurrentWeekRange() {
+  return getWeekRangeTZ(0);
+}
+
+
+// ---------- Multer for file uploads (Supabase Storage) ----------
+const upload = multer({ storage: multer.memoryStorage() });
+const CAMPAIGN_BUCKET = 'campaign-contracts'; // ensure this bucket exists in Supabase
+const CONTRACTOR_BUCKET = 'user-contracts'; // create this bucket in Supabase Storage
+
+// Signed URL expiry (seconds). Keep short for private contract access.
+const STORAGE_SIGNED_URL_EXPIRY_SECONDS = parseInt(
+  process.env.STORAGE_SIGNED_URL_EXPIRY_SECONDS || '600',
+  10
+);
+
+function isHttpUrl(v) {
+  return typeof v === 'string' && /^https?:\/\//i.test(v);
+}
+
+async function maybeSignedStorageUrl(bucket, pathOrUrl) {
+  if (!pathOrUrl) return null;
+  if (isHttpUrl(pathOrUrl)) return pathOrUrl; // legacy public URL
+
+  try {
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .createSignedUrl(pathOrUrl, STORAGE_SIGNED_URL_EXPIRY_SECONDS);
+
+    if (error) {
+      console.error(`Error creating signed URL for ${bucket}/${pathOrUrl}:`, error);
+      return null;
+    }
+
+    return data?.signedUrl || null;
+  } catch (err) {
+    console.error(`Unexpected error creating signed URL for ${bucket}/${pathOrUrl}:`, err);
+    return null;
+  }
+}
+
+// ---------- Auth Helpers ----------
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.session.user) {
+      return res.redirect('/login');
+    }
+    if (roles.length === 0) return next();
+    if (!roles.includes(req.session.user.role)) {
+      return res.status(403).send('Forbidden');
+    }
+    next();
+  };
+}
+
+// ---------- Admin: Upload User Contract ----------
+app.post(
+  '/admin/users/:id/contract',
+  requireRole('admin', 'subadmin'),
+  upload.single('contract_file'),
+  async (req, res) => {
+    const userId = req.params.id;
+
+    if (!req.file) {
+      return res.redirect(
+        `/admin/users/${userId}/view?error=No file uploaded`
+      );
+    }
+
+    try {
+      // 1) Make sure user exists
+      const { data: user, error: userError } = await fromOrg(req, 'users')
+        .select('*')
+        .eq('id', userId)
+        .single();
+
+      if (userError || !user) {
+        console.error('Error finding user for contract upload:', userError);
+        return res.status(404).send('User not found');
+      }
+
+      // 2) Upload file to Supabase Storage
+      const ext = path.extname(req.file.originalname) || '';
+      const fileName = `${randomUUID()}${ext}`;
+      const filePath = `contracts/${userId}/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(CONTRACTOR_BUCKET)
+        .upload(filePath, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error('Error uploading user contract file:', uploadError);
+        return res.redirect(
+          `/admin/users/${userId}/view?error=Could not upload contract file`
+        );
+      }
+
+      // 3) Save storage path on the user record.
+      // IMPORTANT: Configure the Supabase bucket as PRIVATE.
+      // We will generate signed URLs at render time.
+      const { error: updateError } = await fromOrg(req, 'users')
+        .update({
+          contract_file: filePath,
+        })
+        .eq('id', userId);
+
+      if (updateError) {
+        console.error('Error saving contract_file on user:', updateError);
+        return res.redirect(
+          `/admin/users/${userId}/view?error=Could not save contract link`
+        );
+      }
+
+      res.redirect(`/admin/users/${userId}/view`);
+    } catch (err) {
+      console.error('Unexpected error uploading user contract:', err);
+      res.redirect(
+        `/admin/users/${userId}/view?error=Unexpected error uploading contract`
+      );
+    }
+  }
+);
+
+// ---------- Financial Helper (NEW FORMULAS) ----------
+// Definitions:
+// R   = Revenue
+// C   = Cost
+// P   = Profit
+// CM  = Campaign Multiply
+// KM  = User Multiply
+// CB% = Campaign Bond %
+// KB% = User Bond %
+// EH  = Employee Hours (sum of hours_worked on sales rows)
+// EHR = Employee Hourly Rate
+// S   = Sales (net of cancellations applied to SALES)
+// CBH = Campaign Bond Held
+// KBH = User Bond Held
+//
+// Revenue (both types):
+//   R = (S x CM) - CBH
+//   CBH = (S x CM) x CB%
+//
+// User:
+//   C   = S x KM
+//   P   = R - C
+//   KBH = (S x KM) x KB%
+//
+// Employee:
+//   C   = (EH x EHR) x 1.12
+//   P   = R - C
+//
+// ---------- Seed a default admin ----------
+async function ensureDefaultAdmin() {
+  try {
+    const { data: existing, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('role', 'admin')
+      .limit(1);
+
+    if (error) {
+      console.error('Error checking for existing admin:', error);
+      return;
+    }
+    if (existing && existing.length > 0) return;
+
+    const email = 'admin@example.com';
+    const password = 'admin123';
+    const hash = await bcrypt.hash(password, 10);
+
+    const { error: createError } = await supabase.from('users').insert({
+      email,
+      ...(ORG_SCOPING_SUPPORTED ? { org_id: DEFAULT_ORG_ID } : {}),
+      email,
+      password_hash: hash,
+      role: 'admin',
+      full_name: 'Default Admin',
+    });
+
+    if (createError) {
+      console.error('Error creating default admin:', createError);
+    } else {
+      console.log(
+        '\nDefault admin created:',
+        email,
+        '/',
+        password,
+        '(change this in production)\n'
+      );
+    }
+  } catch (err) {
+    console.error('Error ensuring default admin:', err);
+  }
+}
+
+// ---------- Root ----------
+app.get('/', (req, res) => {
+  if (!req.session.user) {
+    return res.redirect('/login');
+  }
+  const role = req.session.user.role;
+  if (role === 'admin' || role === 'subadmin') {
+    return res.redirect('/admin');
+  }
+  if (role === 'owner') {
+    return res.redirect('/owner/campaigns');
+  }
+  // user/employee
+  return res.redirect('/leaderboard');
+});
+
+// ---------- Auth Routes ----------
+app.get('/login', (req, res) => {
+  if (req.session.user) {
+    return res.redirect('/');
+  }
+  res.render('login', { error: null });
+});
+
+app.post('/login', async (req, res) => {
+  const { email, password } = req.body;
+
+  const { data: user, error } = await supabase
+    .from('users')
+    .select('*')
+    .eq('email', (email || '').toLowerCase())
+    .single();
+
+  if (error || !user) {
+    console.error('Login error:', error);
+    return res.render('login', { error: 'Invalid email or password.' });
+  }
+
+  const match = await bcrypt.compare(password, user.password_hash || '');
+  if (!match) {
+    return res.render('login', { error: 'Invalid email or password.' });
+  }
+
+  req.session.user = {
+    id: user.id,
+    email: user.email,
+    full_name: user.full_name,
+    role: user.role,
+    org_id: user.org_id || DEFAULT_ORG_ID,
+    };
+
+  // If user/employee, store user_id in session (handy for reports/scoping)
+  if (user.role === 'user') {
+    const { data: me } = await fromOrg(req, 'users')
+      .select('id')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (me && me.id) {
+      req.session.user.user_id = me.id;
+    }
+  }
+
+
+
+  res.redirect('/');
+});
+
+app.get('/logout', (req, res) => {
+  req.session.destroy(() => {
+    res.redirect('/login');
+  });
+});
+
+// ---------- Admin Dashboard (/admin) ----------
+app.get('/admin', requireRole('admin', 'subadmin'), async (req, res) => {
+  const weekOffset = parseInt(req.query.weekOffset || '0', 10) || 0;
+  const { weekStart, weekEnd } = getWeekRange(weekOffset);
+  const weekStartLabel = formatDateDDMMYYYY(weekStart);
+  const weekEndLabel = formatDateDDMMYYYY(weekEnd);
+
+  const { data: users, error: usersError } = await fromOrg(req, 'users')
+    .select('*');
+
+  if (usersError) {
+    console.error('Error loading users:', usersError);
+    return res.status(500).send('Error loading users');
+  }
+
+  const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns')
+    .select('*');
+
+  if (campaignsError) {
+    console.error('Error loading campaigns:', campaignsError);
+  }
+
+  const { data: teams, error: teamsError } = await fromOrg(req, 'teams').select('*');
+
+  if (teamsError) {
+    console.error('Error loading teams:', teamsError);
+  }
+
+  // Weekly sales only
+  const { data: weekSales, error: salesError } = await fromOrg(req, 'sales')
+    .select('*')
+    .gte('date', weekStart)
+    .lt('date', weekEnd);
+
+  if (salesError) {
+    console.error('Error loading sales:', salesError);
+    return res.status(500).send('Error loading sales');
+  }
+
+  const rows = (users || []).map((c) => {
+    const campaign =
+      (campaigns || []).find((cam) => cam.id === c.campaign_id) || null;
+    const team = (teams || []).find((t) => t.id === c.team_id) || null;
+    const userSales = (weekSales || []).filter((s) => s.user_id === c.id);
+
+    const {
+      totalSales,
+      revenue,
+      cost,
+      bondCalculated,
+      bondBalance,
+      profit,
+      campaignBondHeld,
+    } = calculateUserFinancials(c, campaign, userSales);
+
+    const employmentType = c.employment_type || 'user';
+    const isEmployee = employmentType === 'employee';
+
+    const kpiTarget = Number(c.kpi_target) || 0;
+    const kpiProgress = kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+
+    return {
+      ...c,
+      team_name: team ? team.name : null,
+      campaign_name: campaign ? campaign.name : null,
+      total_sales: totalSales,
+      revenue,
+      cost,
+      bond_calculated: bondCalculated, // KBH
+      bond_balance: bondBalance,
+      profit,
+      campaign_bond_held: campaignBondHeld, // CBH
+      employment_type: employmentType,
+      is_employee: isEmployee,
+      kpi_target: kpiTarget,
+      kpi_label: c.kpi_label || null,
+      kpi_progress: kpiProgress,
+    };
+  });
+
+  const usersOnly = rows.filter((r) => !r.is_employee);
+  const employeesOnly = rows.filter((r) => r.is_employee);
+
+  const totalSales = rows.reduce((sum, r) => sum + (r.total_sales || 0), 0);
+  const totalCost = rows.reduce((sum, r) => sum + (r.cost || 0), 0);
+  const totalProfit = rows.reduce((sum, r) => sum + (r.profit || 0), 0);
+
+  const totalBond = rows.reduce((sum, r) => sum + (r.bond_balance || 0), 0);
+
+  const totalCampaignBondHeld = rows.reduce(
+    (sum, r) => sum + (r.campaign_bond_held || 0),
+    0
+  );
+
+  const totalUserBondHeld = rows.reduce(
+    (sum, r) => sum + (r.bond_calculated || 0),
+    0
+  );
+
+  const totalMultiply = usersOnly.reduce(
+    (sum, r) => sum + (Number(r.compensation) || 0),
+    0
+  );
+
+  res.render('admin_dashboard', {
+    users: usersOnly,
+    employees: employeesOnly,
+    totalSales,
+    totalCost,
+    totalProfit,
+    totalBond,
+    totalMultiply,
+    totalCampaignBondHeld,
+    totalUserBondHeld,
+    weekStart: weekStartLabel,
+    weekEnd: weekEndLabel,
+    weekOffset,
+  });
+});
+
+// ---------- Admin: Teams ----------
+app.get(
+  '/admin/teams',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const { data: teams, error: teamsError } = await fromOrg(req, 'teams')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (teamsError) {
+      console.error('Error loading teams:', teamsError);
+      return res.status(500).send('Error loading teams');
+    }
+
+    const { data: users, error: usersError } = await fromOrg(req, 'users')
+      .select('*');
+
+    if (usersError) {
+      console.error('Error loading users for teams:', usersError);
+      return res.status(500).send('Error loading teams');
+    }
+
+    const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (campaignsError) {
+      console.error('Error loading campaigns for teams page:', campaignsError);
+    }
+
+    const teamsWithCounts = teams.map((t) => {
+      const memberCount = (users || []).filter(
+        (c) => c.team_id === t.id
+      ).length;
+
+      const campaign =
+        (campaigns || []).find((c) => c.id === t.campaign_id) || null;
+
+      return {
+        ...t,
+        member_count: memberCount,
+        campaign_name: campaign ? campaign.name : null,
+      };
+    });
+
+    res.render('teams', {
+      teams: teamsWithCounts,
+      campaigns: campaigns || [],
+      error: null,
+    });
+  }
+);
+
+app.post(
+  '/admin/teams',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const { id, name, description, campaign_id } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.redirect('/admin/teams');
+    }
+
+    const payload = {
+      name: name.trim(),
+      description: description || null,
+      campaign_id: campaign_id || null,  // 👈 this field must exist in DB
+    };
+
+    try {
+      if (id) {
+        const { error } = await fromOrg(req, 'teams')
+          .update(payload)
+          .eq('id', id);
+        if (error) throw error;
+      } else {
+        const { error } = await fromOrg(req, 'teams').insert(payload);
+        if (error) throw error;
+      }
+      res.redirect('/admin/teams');
+    } catch (err) {
+      console.error('Error saving team:', err);
+      res.redirect('/admin/teams');
+    }
+  }
+);
+
+// ---------- Admin: Create User / Employee (GET) ----------
+app.get(
+  '/admin/users/new',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const { data: teams } = await fromOrg(req, 'teams')
+      .select('*')
+      .order('name', { ascending: true });
+
+    const { data: campaigns } = await fromOrg(req, 'campaigns')
+      .select('*')
+      .order('name', { ascending: true });
+
+    res.render('user_form', {
+      user: null,
+      teams: teams || [],
+      campaigns: campaigns || [],
+      error: null,
+    });
+  }
+);
+
+// ---------- Admin: Create User / Employee (POST) ----------
+app.post(
+  '/admin/users/new',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const {
+      employment_type,
+      login_email,
+      password,
+      legal_name,
+      team_id,
+      campaign_id,
+      abn,
+      address,
+      email,
+      phone,
+      start_date,
+      bank_account_name,
+      bank_bsb,
+      bank_account_number,
+      compensation,
+      bond_percentage,
+      hourly_rate,
+    } = req.body;
+
+    const type = employment_type === 'employee' ? 'employee' : 'user';
+
+    if (!login_email || !password || !legal_name) {
+      const { data: teams } = await fromOrg(req, 'teams')
+        .select('*')
+        .order('name', { ascending: true });
+      const { data: campaigns } = await fromOrg(req, 'campaigns')
+        .select('*')
+        .order('name', { ascending: true });
+
+      return res.render('user_form', {
+        user: null,
+        teams: teams || [],
+        campaigns: campaigns || [],
+        error: 'Login email, password and legal name are required.',
+      });
+    }
+
+    try {
+      const hash = await bcrypt.hash(password, 10);
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .insert({
+          email: login_email.toLowerCase(),
+          password_hash: hash,
+          role: 'user',
+          full_name: legal_name,
+        })
+        .select()
+        .single();
+
+      if (userError) throw userError;
+
+      const userData = {
+        user_id: userData.id,
+        team_id: team_id || null,
+        campaign_id: campaign_id || null,
+        legal_name,
+        abn: null,
+        address,
+        email,
+        phone,
+        start_date: start_date || null,
+        bank_account_name: null,
+        bank_bsb: null,
+        bank_account_number: null,
+        compensation: null,
+        bond_percentage: 0,
+        hourly_rate: 0,
+        employment_type: type,
+      };
+
+      if (type === 'user') {
+        userData.abn = abn || null;
+        userData.bank_account_name = bank_account_name || null;
+        userData.bank_bsb = bank_bsb || null;
+        userData.bank_account_number = bank_account_number || null;
+        userData.compensation = parseFloat(compensation || '0');
+        userData.bond_percentage = parseFloat(bond_percentage || '0');
+      } else {
+        userData.abn = abn || null; // optional
+        userData.hourly_rate = parseFloat(hourly_rate || '0');
+      }
+
+      const { error: userError } = await fromOrg(req, 'users')
+        .insert(userData);
+
+      if (userError) throw userError;
+
+      res.redirect('/admin');
+    } catch (err) {
+      console.error('Error creating user/employee:', err);
+
+      const { data: teams } = await fromOrg(req, 'teams')
+        .select('*')
+        .order('name', { ascending: true });
+      const { data: campaigns } = await fromOrg(req, 'campaigns')
+        .select('*')
+        .order('name', { ascending: true });
+
+      res.render('user_form', {
+        user: null,
+        teams: teams || [],
+        campaigns: campaigns || [],
+        error: 'Could not create record. Please try again.',
+      });
+    }
+  }
+);
+
+// Redirect old /admin/users/:id -> /view
+app.get(
+  '/admin/users/:id',
+  requireRole('admin', 'subadmin'),
+  (req, res) => {
+    res.redirect(`/admin/users/${req.params.id}/view`);
+  }
+);
+
+// ---------- Admin: View User / Employee ----------
+app.get(
+  '/admin/users/:id/view',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+
+    const { data: user, error: userError } = await fromOrg(req, 'users')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (userError || !user) {
+      console.error('Error loading user/employee:', userError);
+      return res.status(404).send('User/Employee not found');
+    }
+
+    // Private contracts: convert stored storage path -> short-lived signed URL
+    // (Legacy public URLs are left unchanged.)
+    if (user.contract_file) {
+      user.contract_file = await maybeSignedStorageUrl(
+        CONTRACTOR_BUCKET,
+        user.contract_file
+      );
+    }
+
+    // Fetch team + campaign separately (works even if Supabase FK relationships aren't defined)
+    let team = null;
+    if (user.team_id) {
+      const { data: tData } = await fromOrg(req, 'teams')
+        .select('*')
+        .eq('id', user.team_id)
+        .maybeSingle();
+      team = tData || null;
+    }
+
+    let campaign = null;
+    if (user.campaign_id) {
+      const { data: cData } = await fromOrg(req, 'campaigns')
+        .select('*')
+        .eq('id', user.campaign_id)
+        .maybeSingle();
+      campaign = cData || null;
+    }
+
+    // Attach for EJS convenience
+    user.team = team ? { name: team.name } : null;
+    user.campaign = campaign
+      ? {
+          name: campaign.name,
+          campaign_multiply: campaign.campaign_multiply,
+          campaign_bond_percentage: campaign.campaign_bond_percentage,
+        }
+      : null;
+
+    const { data: userSales, error: salesError } = await fromOrg(req, 'sales')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('date', { ascending: false });
+
+    if (salesError) {
+      console.error('Error loading sales history:', salesError);
+      return res.status(500).send('Error loading sales history');
+    }
+
+    const {
+      totalSales,
+      revenue,
+      cost,
+      bondCalculated,
+      bondBalance,
+      profit,
+      campaignBondHeld,
+    } = calculateUserFinancials(
+      user,
+      user.campaign || null,
+      userSales
+    );
+
+    user.total_sales = totalSales;
+
+    const viewName =
+      (user.employment_type || 'user') === 'employee'
+        ? 'admin_employee_view'
+        : 'admin_user_view';
+
+    res.render(viewName, {
+      user,
+      sales: userSales,
+      revenue,
+      cost,
+      bondCalculated,
+      bondBalance,
+      profit,
+      campaignBondHeld,
+    });
+  }
+);
+
+// ---------- Admin: Edit User / Employee ----------
+app.get(
+  '/admin/users/:id/edit',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+
+    const { data: user, error: userError } = await fromOrg(req, 'users')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (userError || !user) {
+      console.error('Error loading user for edit:', userError);
+      return res.status(404).send('User/Employee not found');
+    }
+
+    // Load login email from users table (separate from user contact email)
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('email')
+      .eq('id', user.user_id)
+      .maybeSingle();
+
+    user.login_email = (userRow && userRow.email) ? userRow.email : (user.email || '');
+
+
+    const { data: teams } = await fromOrg(req, 'teams')
+      .select('*')
+      .order('name', { ascending: true });
+
+    const { data: campaigns } = await fromOrg(req, 'campaigns')
+      .select('*')
+      .order('name', { ascending: true });
+
+    res.render('user_form', {
+      user,
+      teams: teams || [],
+      campaigns: campaigns || [],
+      error: null,
+    });
+  }
+);
+
+app.post(
+  '/admin/users/:id/edit',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+
+    const {
+      employment_type,
+      login_email,
+      password,
+      legal_name,
+      team_id,
+      campaign_id,
+      abn,
+      address,
+      email,
+      phone,
+      start_date,
+      bank_account_name,
+      bank_bsb,
+      bank_account_number,
+      compensation,
+      bond_percentage,
+      hourly_rate,
+    } = req.body;
+
+    const type = employment_type === 'employee' ? 'employee' : 'user';
+
+    try {
+      const { data: user, error: userError } = await fromOrg(req, 'users')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (userError || !user) {
+        console.error('Error loading user for update:', userError);
+        return res.status(404).send('User/Employee not found');
+      }
+
+      // Load existing login email
+      const { data: existingUserRow } = await supabase
+        .from('users')
+        .select('email')
+        .eq('id', user.user_id)
+        .maybeSingle();
+
+      const userUpdate = {
+        full_name: legal_name || null,
+        email: (login_email && login_email.trim())
+          ? login_email.toLowerCase()
+          : ((existingUserRow && existingUserRow.email) ? existingUserRow.email : null),
+      };
+
+
+      if (password && password.trim().length > 0) {
+        const hash = await bcrypt.hash(password, 10);
+        userUpdate.password_hash = hash;
+      }
+
+      const { error: userError } = await supabase
+        .from('users')
+        .update(userUpdate)
+        .eq('id', user.user_id);
+
+      if (userError) throw userError;
+
+      const userUpdate = {
+        employment_type: type,
+        team_id: team_id || null,
+        campaign_id: campaign_id || null,
+        legal_name,
+        abn: null,
+        address,
+        email,
+        phone,
+        start_date: start_date || null,
+        bank_account_name: null,
+        bank_bsb: null,
+        bank_account_number: null,
+        compensation: null,
+        bond_percentage: 0,
+        hourly_rate: 0,
+      };
+
+      if (type === 'user') {
+        userUpdate.abn = abn || null;
+        userUpdate.bank_account_name = bank_account_name || null;
+        userUpdate.bank_bsb = bank_bsb || null;
+        userUpdate.bank_account_number =
+          bank_account_number || null;
+        userUpdate.compensation = parseFloat(
+          compensation || '0'
+        );
+        userUpdate.bond_percentage = parseFloat(
+          bond_percentage || '0'
+        );
+      } else {
+        userUpdate.abn = abn || null;
+        userUpdate.hourly_rate = parseFloat(hourly_rate || '0');
+      }
+
+      const { error: userUpdateError } = await fromOrg(req, 'users')
+        .update(userUpdate)
+        .eq('id', id);
+
+      if (userUpdateError) throw userUpdateError;
+
+      res.redirect(`/admin/users/${id}/view`);
+    } catch (err) {
+      console.error('Error updating user/employee:', err);
+
+      const { data: teams } = await fromOrg(req, 'teams')
+        .select('*')
+        .order('name', { ascending: true });
+      const { data: campaigns } = await fromOrg(req, 'campaigns')
+        .select('*')
+        .order('name', { ascending: true });
+
+      res.render('user_form', {
+        user: { id, employment_type, legal_name, email, phone, address },
+        teams: teams || [],
+        campaigns: campaigns || [],
+        error: 'Could not update record. Please try again.',
+      });
+    }
+  }
+);
+
+// ---------- Admin: KPI Update ----------
+app.post(
+  '/admin/users/:id/kpi',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+    const { kpi_label, kpi_target } = req.body;
+
+    const target = parseFloat(kpi_target || '0');
+    const safeTarget = isNaN(target) || target < 0 ? 0 : target;
+
+    const { error } = await fromOrg(req, 'users')
+      .update({
+        kpi_label: kpi_label || null,
+        kpi_target: safeTarget,
+      })
+      .eq('id', id);
+
+    if (error) {
+      console.error('Error updating KPI:', error);
+    }
+
+    res.redirect(`/admin/users/${id}/view`);
+  }
+);
+
+// ---------- Admin: User / Employee Sales ----------
+app.get(
+  '/admin/users/:id/sales',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+
+    const { data: user, error: userError } = await fromOrg(req, 'users')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (userError || !user) {
+      console.error('Error loading user for sales page:', userError);
+      return res.status(404).send('User/Employee not found');
+    }
+
+    const { data: salesData, error: salesError } = await fromOrg(req, 'sales')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('date', { ascending: false });
+
+    let userSales = [];
+    if (salesError) {
+      console.error('Error loading sales for admin sales page:', salesError);
+    } else {
+      userSales = salesData || [];
+    }
+
+    res.render('admin_user_sales', {
+      user,
+      sales: userSales,
+      error: req.query.error || null,
+    });
+  }
+);
+
+app.post(
+  '/admin/users/:id/sales',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+    const { date, amount, type, applied_to, note, hours_worked } = req.body;
+
+    const numericAmount = parseFloat(amount || '0');
+
+    const hours = parseFloat(hours_worked || '0');
+    const safeHours = isNaN(hours) || hours < 0 ? 0 : hours;
+
+    const entry = {
+      user_id: id,
+      date: date || new Date().toISOString().slice(0, 10),
+      type: type === 'cancellation' ? 'cancellation' : 'sale',
+      applied_to: applied_to || 'sales',
+      amount: numericAmount,
+      note: note || null,
+      hours_worked: safeHours,
+    };
+
+    const { error } = await fromOrg(req, 'sales').insert(entry);
+
+    if (error) {
+      console.error('Error inserting sale entry:', error);
+      return res.redirect(
+        `/admin/users/${id}/sales?error=Could not save entry`
+      );
+    }
+
+    res.redirect(`/admin/users/${id}/sales`);
+  }
+);
+
+// ---------- Self "My Account" (User / Employee) ----------
+app.get('/my-account', requireRole('user'), async (req, res) => {
+  const userId = req.session.user.id;
+
+  const { data: user, error: userError } = await fromOrg(req, 'users')
+    .select(
+      `
+      *,
+      team:teams(name),
+      campaign:campaigns(name, campaign_multiply, campaign_bond_percentage)
+    `
+    )
+    .eq('user_id', userId)
+    .single();
+
+  if (userError || !user) {
+    console.error('Error loading self profile:', userError);
+    return res.status(404).send('Profile not found');
+  }
+
+  let userSales = [];
+  const { data: salesData, error: salesError } = await fromOrg(req, 'sales')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('date', { ascending: false });
+
+  if (salesError) {
+    console.error('Error loading sales for self view:', salesError);
+  } else {
+    userSales = salesData || [];
+  }
+
+  const {
+    totalSales,
+    revenue,
+    cost,
+    bondCalculated,
+    bondBalance,
+    profit,
+  } = calculateUserFinancials(
+    user,
+    user.campaign || null,
+    userSales
+  );
+
+  user.total_sales = totalSales;
+
+  const kpiTarget = Number(user.kpi_target) || 0;
+  const kpiLabel = user.kpi_label || null;
+  const kpiProgress =
+    kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+  const atOrAboveKpi = kpiTarget > 0 && totalSales >= kpiTarget;
+
+  const viewName =
+    (user.employment_type || 'user') === 'employee'
+      ? 'employee_my_account'
+      : 'user_my_account';
+
+  res.render(viewName, {
+    user,
+    sales: userSales,
+    revenue,
+    cost,
+    bondCalculated,
+    bondBalance,
+    profit,
+    kpiTarget,
+    kpiLabel,
+    kpiProgress,
+    atOrAboveKpi,
+  });
+});
+
+// ---------- Admin: My Account & Sub-Admins ----------
+app.get(
+  '/admin/my-account',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    // Load all Sub-Admins
+    const { data: subAdmins, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('role', 'subadmin');
+
+    let errorSub = null;
+    if (error) {
+      console.error('Error loading sub-admins:', error);
+      errorSub = 'Error loading Sub-Admins.';
+    }
+
+    res.render('admin_my_account', {
+      currentUser: req.session.user, // 👈 used in your EJS
+      subAdmins: subAdmins || [],    // 👈 matches subAdmins in EJS
+      errorSelf: null,
+      errorSub,                      // 👈 used as errorSub in EJS
+    });
+  }
+);
+
+// Create Sub-Admin
+app.post(
+  '/admin/my-account/subadmins/create',
+  requireRole('admin'),
+  async (req, res) => {
+    const { full_name, email, password } = req.body;
+
+    if (!email || !password) {
+      // re-render with errorSub
+      const { data: subAdmins, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'subadmin');
+
+      let errorSub = null;
+      if (error) {
+        console.error('Error loading sub-admins:', error);
+        errorSub = 'Error loading Sub-Admins.';
+      }
+
+      return res.render('admin_my_account', {
+        currentUser: req.session.user,
+        subAdmins: subAdmins || [],
+        errorSelf: null,
+        errorSub: 'Email and password are required to create a Sub-Admin.',
+      });
+    }
+
+    try {
+      const hash = await bcrypt.hash(password.trim(), 10);
+      const { error } = await supabase.from('users').insert({
+        email: email.toLowerCase(),
+        password_hash: hash,
+        role: 'subadmin',
+        full_name: full_name || email,
+      });
+
+      if (error) {
+        console.error('Error creating subadmin:', error);
+
+        const { data: subAdmins, error: subErr } = await supabase
+          .from('users')
+          .select('*')
+          .eq('role', 'subadmin');
+
+        let errorSub = null;
+        if (subErr) {
+          console.error('Error loading sub-admins:', subErr);
+          errorSub = 'Error loading Sub-Admins.';
+        }
+
+        return res.render('admin_my_account', {
+          currentUser: req.session.user,
+          subAdmins: subAdmins || [],
+          errorSelf: null,
+          errorSub: 'Could not create Sub-Admin. Please try again.',
+        });
+      }
+
+      res.redirect('/admin/my-account');
+    } catch (err) {
+      console.error('Error creating subadmin:', err);
+      res.redirect('/admin/my-account');
+    }
+  }
+);
+
+// Admin updates own account
+app.post(
+  '/admin/my-account/self',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const userId = req.session.user.id;
+    const { full_name, email, new_password } = req.body;
+
+    const update = {
+      full_name: full_name || req.session.user.full_name,
+      email: email ? email.toLowerCase() : req.session.user.email,
+    };
+
+    if (new_password && new_password.trim().length > 0) {
+      const hash = await bcrypt.hash(new_password.trim(), 10);
+      update.password_hash = hash;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('users')
+        .update(update)
+        .eq('id', userId);
+
+      if (error) {
+        console.error('Error updating admin account:', error);
+
+        // Re-render page with errorSelf
+        const { data: subAdmins, error: subErr } = await supabase
+          .from('users')
+          .select('*')
+          .eq('role', 'subadmin');
+
+        let errorSub = null;
+        if (subErr) {
+          console.error('Error loading sub-admins:', subErr);
+          errorSub = 'Error loading Sub-Admins.';
+        }
+
+        return res.render('admin_my_account', {
+          currentUser: req.session.user,
+          subAdmins: subAdmins || [],
+          errorSelf: 'Could not update your account. Please try again.',
+          errorSub,
+        });
+      }
+
+      // Update session so header + form reflect new values
+      req.session.user.full_name = update.full_name;
+      req.session.user.email = update.email;
+
+      res.redirect('/admin/my-account');
+    } catch (err) {
+      console.error('Error updating admin account:', err);
+
+      const { data: subAdmins, error: subErr } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'subadmin');
+
+      let errorSub = null;
+      if (subErr) {
+        console.error('Error loading sub-admins:', subErr);
+        errorSub = 'Error loading Sub-Admins.';
+      }
+
+      res.render('admin_my_account', {
+        currentUser: req.session.user,
+        subAdmins: subAdmins || [],
+        errorSelf: 'Unexpected error updating your account.',
+        errorSub,
+      });
+    }
+  }
+);
+
+app.post(
+  '/admin/my-account/subadmins/update',
+  requireRole('admin'),
+  async (req, res) => {
+    const { subadmin_id, full_name, email, new_password } = req.body;
+
+    if (!subadmin_id || !email) {
+      const { data: subAdmins, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'subadmin');
+
+      let errorSub = null;
+      if (error) {
+        console.error('Error loading sub-admins:', error);
+        errorSub = 'Error loading Sub-Admins.';
+      }
+
+      return res.render('admin_my_account', {
+        currentUser: req.session.user,
+        subAdmins: subAdmins || [],
+        errorSelf: null,
+        errorSub: 'Sub-Admin ID and email are required.',
+      });
+    }
+
+    const update = {
+      full_name: full_name || null,
+      email: email.toLowerCase(),
+    };
+
+    if (new_password && new_password.trim().length > 0) {
+      const hash = await bcrypt.hash(new_password.trim(), 10);
+      update.password_hash = hash;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('users')
+        .update(update)
+        .eq('id', subadmin_id)
+        .eq('role', 'subadmin');
+
+      if (error) {
+        console.error('Error updating subadmin:', error);
+
+        const { data: subAdmins, error: subErr } = await supabase
+          .from('users')
+          .select('*')
+          .eq('role', 'subadmin');
+
+        let errorSub = null;
+        if (subErr) {
+          console.error('Error loading sub-admins:', subErr);
+          errorSub = 'Error loading Sub-Admins.';
+        }
+
+        return res.render('admin_my_account', {
+          currentUser: req.session.user,
+          subAdmins: subAdmins || [],
+          errorSelf: null,
+          errorSub: 'Could not update Sub-Admin. Please try again.',
+        });
+      }
+
+      res.redirect('/admin/my-account');
+    } catch (err) {
+      console.error('Error updating subadmin:', err);
+      res.redirect('/admin/my-account');
+    }
+  }
+);
+
+// ---------- Campaigns: List ----------
+app.get(
+  '/admin/campaigns',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (campaignsError) {
+      console.error('Error loading campaigns:', campaignsError);
+      return res.status(500).send('Error loading campaigns');
+    }
+
+    const { data: users, error: usersError } = await fromOrg(req, 'users')
+      .select('*');
+
+    if (usersError) {
+      console.error('Error loading users for campaign list:', usersError);
+      return res.status(500).send('Error loading campaigns');
+    }
+
+    const campaignsWithCounts = await Promise.all(
+      campaigns.map(async (c) => {
+        const userCount = (users || []).filter(
+          (ctr) => ctr.campaign_id === c.id
+        ).length;
+
+        const ownerContractSigned = c.owner_contract_file
+          ? await maybeSignedStorageUrl(CAMPAIGN_BUCKET, c.owner_contract_file)
+          : null;
+
+        return {
+          ...c,
+          owner_contract_file: ownerContractSigned,
+          user_count: userCount,
+        };
+      })
+    );
+
+    res.render('campaigns', {
+      campaigns: campaignsWithCounts,
+      error: null,
+    });
+  }
+);
+
+// ---------- Campaigns: Create / Update (with Owner & Storage) ----------
+app.post(
+  '/admin/campaigns',
+  requireRole('admin', 'subadmin'),
+  upload.single('owner_contract_file'),
+  async (req, res) => {
+    console.log('POST /admin/campaigns body:', req.body);
+    console.log('File:', req.file && req.file.originalname);
+
+    const rawName = (req.body.name || '').trim();
+
+    const {
+      id,
+      owner_business_name,
+      owner_email,
+      owner_password,
+      campaign_multiply,
+      campaign_bond_percentage,
+      description,
+      start_date,
+      end_date,
+    } = req.body;
+
+    if (!rawName) {
+      const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns')
+        .select('*')
+        .order('name', { ascending: true });
+
+      const { data: users, error: usersError } = await fromOrg(req, 'users')
+        .select('*');
+
+      let campaignsWithCounts = [];
+      if (!campaignsError && !usersError && campaigns) {
+        campaignsWithCounts = await Promise.all(
+          campaigns.map(async (c) => {
+            const userCount = (users || []).filter(
+              (ctr) => ctr.campaign_id === c.id
+            ).length;
+
+            const ownerContractSigned = c.owner_contract_file
+              ? await maybeSignedStorageUrl(CAMPAIGN_BUCKET, c.owner_contract_file)
+              : null;
+
+            return {
+              ...c,
+              owner_contract_file: ownerContractSigned,
+              user_count: userCount,
+            };
+          })
+        );
+      }
+
+      return res.render('campaigns', {
+        campaigns: campaignsWithCounts,
+        error: 'Campaign name is required.',
+      });
+    }
+
+    // Upload Owner Contract file (if present)
+    // Store the storage *path* in the DB and generate signed URLs at render time.
+    // IMPORTANT: Configure the Supabase bucket as PRIVATE.
+    let ownerContractRef = null;
+
+    if (req.file) {
+      try {
+        const ext = path.extname(req.file.originalname) || '';
+        const fileName = `${randomUUID()}${ext}`;
+        const filePath = `campaigns/${fileName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from(CAMPAIGN_BUCKET)
+          .upload(filePath, req.file.buffer, {
+            contentType: req.file.mimetype,
+            upsert: false,
+          });
+
+        if (uploadError) {
+          console.error('Supabase Storage upload error:', uploadError);
+        } else {
+          ownerContractRef = filePath;
+        }
+      } catch (err) {
+        console.error('Error uploading owner contract file:', err);
+      }
+    }
+
+    // Campaign Owner setup
+    let ownerUserId = null;
+    if (owner_email && owner_email.trim()) {
+      const normalizedOwnerEmail = owner_email.trim().toLowerCase();
+
+      // 1) See if there is already a user with this email
+      const { data: existingOwnerUser, error: ownerUserError } =
+        await supabase
+          .from('users')
+          .select('*')
+          .eq('email', normalizedOwnerEmail)
+          .maybeSingle();
+
+      if (ownerUserError) {
+        console.error('Error checking existing owner user:', ownerUserError);
+      } else if (existingOwnerUser) {
+        // reuse that user as owner
+        ownerUserId = existingOwnerUser.id;
+      } else if (owner_password && owner_password.trim()) {
+        // 2) Create new owner user if password provided
+        try {
+          const hash = await bcrypt.hash(owner_password.trim(), 10);
+          const { data: newOwnerUser, error: newOwnerError } = await supabase
+            .from('users')
+            .insert({
+              email: normalizedOwnerEmail,
+              password_hash: hash,
+              role: 'owner',
+              full_name: owner_business_name || 'Campaign Owner',
+            })
+            .select()
+            .single();
+
+          if (newOwnerError) {
+            console.error('Error creating new owner user:', newOwnerError);
+          } else if (newOwnerUser) {
+            ownerUserId = newOwnerUser.id;
+          }
+        } catch (err) {
+          console.error('Error hashing owner password:', err);
+        }
+      } else {
+        // No user exists and no password given – owner can still be stored as name/email only
+        console.log(
+          'Owner email provided but no password – storing owner details without login user.'
+        );
+      }
+    }
+
+    const payload = {
+      name: rawName,
+      description: description || null,
+      campaign_multiply: parseFloat(campaign_multiply || '0'),
+      campaign_bond_percentage: parseFloat(
+        campaign_bond_percentage || '0'
+      ),
+      start_date: start_date || null,
+      end_date: end_date || null,
+      owner_business_name: owner_business_name || null,
+      owner_email: owner_email || null,
+      owner_user_id: ownerUserId,
+    };
+
+    if (ownerContractRef) {
+      payload.owner_contract_file = ownerContractRef;
+    }
+
+    try {
+      if (id) {
+        const { error } = await fromOrg(req, 'campaigns')
+          .update(payload)
+          .eq('id', id);
+        if (error) throw error;
+      } else {
+        const { error } = await fromOrg(req, 'campaigns')
+          .insert(payload);
+        if (error) throw error;
+      }
+
+      res.redirect('/admin/campaigns');
+    } catch (err) {
+      console.error('Error saving campaign:', err);
+
+      const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns')
+        .select('*')
+        .order('name', { ascending: true });
+
+      const { data: users, error: usersError } = await fromOrg(req, 'users')
+        .select('*');
+
+      let campaignsWithCounts = [];
+      if (!campaignsError && !usersError && campaigns) {
+        campaignsWithCounts = await Promise.all(
+          campaigns.map(async (c) => {
+            const userCount = (users || []).filter(
+              (ctr) => ctr.campaign_id === c.id
+            ).length;
+
+            const ownerContractSigned = c.owner_contract_file
+              ? await maybeSignedStorageUrl(CAMPAIGN_BUCKET, c.owner_contract_file)
+              : null;
+
+            return {
+              ...c,
+              owner_contract_file: ownerContractSigned,
+              user_count: userCount,
+            };
+          })
+        );
+      }
+
+      res.render('campaigns', {
+        campaigns: campaignsWithCounts,
+        error: 'Could not save campaign. Please try again.',
+      });
+    }
+  }
+);
+
+// ---------- Campaigns: View Single Campaign (Admin) ----------
+app.get(
+  '/admin/campaigns/:id/view',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const id = req.params.id;
+
+    const { data: campaign, error: campaignError } = await fromOrg(req, 'campaigns')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (campaignError || !campaign) {
+      console.error('Error loading campaign:', campaignError);
+      return res.status(404).send('Campaign not found');
+    }
+
+    // Private owner contract: storage path -> signed URL
+    if (campaign.owner_contract_file) {
+      campaign.owner_contract_file = await maybeSignedStorageUrl(
+        CAMPAIGN_BUCKET,
+        campaign.owner_contract_file
+      );
+    }
+
+    const { data: teams, error: teamsError } = await fromOrg(req, 'teams')
+      .select('*')
+      .eq('campaign_id', id)
+      .order('name', { ascending: true });
+
+    if (teamsError) {
+      console.error('Error loading teams for campaign:', teamsError);
+    }
+
+    const { data: users, error: usersError } = await fromOrg(req, 'users')
+      .select('*')
+      .eq('campaign_id', id);
+
+    if (usersError) {
+      console.error('Error loading users for campaign:', usersError);
+    }
+
+    let usersWithStats = [];
+    if (users && users.length > 0) {
+      const userIds = users.map((c) => c.id);
+      let allSales = [];
+
+      if (userIds.length > 0) {
+        const { data: salesData, error: salesError } = await fromOrg(req, 'sales')
+          .select('*')
+          .in('user_id', userIds);
+
+        if (salesError) {
+          console.error('Error loading sales for campaign view:', salesError);
+          allSales = [];
+        } else {
+          allSales = salesData || [];
+        }
+      }
+
+      usersWithStats = users.map((ctr) => {
+        const ctrSales = allSales.filter(
+          (s) => s.user_id === ctr.id
+        );
+
+        const {
+          totalSales,
+          revenue,
+          cost,
+          bondCalculated,
+          bondBalance,
+          profit,
+          campaignBondHeld,
+        } = calculateUserFinancials(ctr, campaign, ctrSales);
+
+        const kpiTarget = Number(ctr.kpi_target) || 0;
+        const kpiProgress =
+          kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+        const onOrAboveKpi =
+          kpiTarget > 0 && totalSales >= kpiTarget;
+
+        return {
+          ...ctr,
+          total_sales: totalSales,
+          revenue,
+          cost,
+          bond_calculated: bondCalculated,
+          bond_balance: bondBalance,
+          profit,
+          campaign_bond_held: campaignBondHeld,
+          kpi_target: kpiTarget,
+          kpi_label: ctr.kpi_label || null,
+          kpi_progress: kpiProgress,
+          on_or_above_kpi: onOrAboveKpi,
+        };
+      });
+    }
+
+    res.render('campaign_view', {
+      campaign,
+      teams: teams || [],
+      users: usersWithStats,
+    });
+  }
+);
+
+// ---------- Campaign Owner Area ----------
+app.get(
+  '/owner/campaigns',
+  requireRole('owner'),
+  async (req, res) => {
+    const ownerUserId = req.session.user.id;
+
+    const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns')
+      .select('*')
+      .eq('owner_user_id', ownerUserId)
+      .order('name', { ascending: true });
+
+    if (campaignsError) {
+      console.error('Error loading owner campaigns:', campaignsError);
+      return res.status(500).send('Error loading campaigns');
+    }
+
+    const campaignIds = (campaigns || []).map((c) => c.id);
+    let users = [];
+    if (campaignIds.length > 0) {
+      const { data: usersData, error: usersError } =
+        await fromOrg(req, 'users')
+          .select('*')
+          .in('campaign_id', campaignIds);
+
+      if (usersError) {
+        console.error('Error loading users for owner campaigns:', usersError);
+      } else {
+        users = usersData || [];
+      }
+    }
+
+    const campaignsWithCounts = await Promise.all(
+      (campaigns || []).map(async (c) => {
+        const userCount = users.filter(
+          (ctr) => ctr.campaign_id === c.id
+        ).length;
+
+        const ownerContractSigned = c.owner_contract_file
+          ? await maybeSignedStorageUrl(CAMPAIGN_BUCKET, c.owner_contract_file)
+          : null;
+
+        return {
+          ...c,
+          owner_contract_file: ownerContractSigned,
+          user_count: userCount,
+        };
+      })
+    );
+
+    // You should create a views/owner_campaigns.ejs to show these
+    res.render('owner_campaigns', {
+      campaigns: campaignsWithCounts,
+    });
+  }
+);
+
+// ---------- Leaderboard ----------
+app.get(
+  '/leaderboard',
+  requireRole('admin', 'subadmin', 'user'),
+  async (req, res) => {
+    const currentUser = req.session.user;
+
+    // 🔹 Week offset from query: 0 = this week, -1 = last week, +1 = next week
+    const weekOffset = parseInt(req.query.weekOffset || '0', 10) || 0;
+    const { weekStart, weekEnd } = getWeekRange(weekOffset);
+    const formattedWeekStart = formatDateDDMMYYYY(weekStart);
+    const formattedWeekEnd = formatDateDDMMYYYY(weekEnd);
+
+    const { data: users, error: usersError } = await fromOrg(req, 'users')
+      .select('*');
+
+    if (usersError) {
+      console.error('Error loading users for leaderboard:', usersError);
+      return res.status(500).send('Error loading leaderboard');
+    }
+
+    const { data: campaigns } = await fromOrg(req, 'campaigns')
+      .select('*');
+
+    const { data: teams } = await fromOrg(req, 'teams').select('*');
+
+    // 🔹 Only load sales for this week
+    const { data: allSales, error: salesError } = await fromOrg(req, 'sales')
+      .select('*')
+      .gte('date', weekStart)
+      .lt('date', weekEnd);
+
+    if (salesError) {
+      console.error('Error loading sales for leaderboard:', salesError);
+      return res.status(500).send('Error loading leaderboard');
+    }
+
+    const isAdmin =
+      currentUser.role === 'admin' || currentUser.role === 'subadmin';
+
+    let scopedUsers = users;
+    let currentTeamName = null;
+
+    if (!isAdmin) {
+      const { data: me, error: meError } = await fromOrg(req, 'users')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .single();
+
+      if (meError || !me) {
+        console.error(
+          'Error loading current user for leaderboard scope:',
+          meError
+        );
+        return res.status(404).send('Profile not found for leaderboard');
+      }
+
+      const teamId = me.team_id;
+      if (teamId) {
+        scopedUsers = users.filter((c) => c.team_id === teamId);
+        const team = (teams || []).find((t) => t.id === teamId);
+        currentTeamName = team ? team.name : null;
+      } else {
+        scopedUsers = users.filter((c) => c.id === me.id);
+      }
+    }
+
+    const entries = scopedUsers.map((c) => {
+      const campaign =
+        (campaigns || []).find((cam) => cam.id === c.campaign_id) ||
+        null;
+      const team = (teams || []).find((t) => t.id === c.team_id) || null;
+
+      // 🔹 Sales for THIS user in THIS week (allSales is already week-limited)
+      const userSales = (allSales || []).filter(
+        (s) => s.user_id === c.id
+      );
+
+      const {
+        totalSales,
+        revenue,
+        cost,
+        bondCalculated,
+        bondBalance,
+        profit,
+      } = calculateUserFinancials(c, campaign, userSales);
+
+      const kpiTarget = Number(c.kpi_target) || 0;
+      const kpiProgress =
+        kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+      const onOrAboveKpi = kpiTarget > 0 && totalSales >= kpiTarget;
+
+      return {
+        id: c.id,
+        legal_name: c.legal_name,
+        email: c.email,
+        employment_type: c.employment_type || 'user',
+        team_name: team ? team.name : null,
+        campaign_name: campaign ? campaign.name : null,
+        total_sales: totalSales,
+        profit,
+        kpi_target: kpiTarget,
+        kpi_progress: kpiProgress,
+        kpi_label: c.kpi_label || null,
+        on_or_above_kpi: onOrAboveKpi,
+      };
+    });
+
+    entries.sort((a, b) => {
+      const ap = a.kpi_progress || 0;
+      const bp = b.kpi_progress || 0;
+      if (bp !== ap) return bp - ap;
+      const asales = a.total_sales || 0;
+      const bsales = b.total_sales || 0;
+      return bsales - asales;
+    });
+
+    res.render('leaderboard', {
+      entries,
+      isAdmin,
+      currentTeamName,
+      weekStart: formattedWeekStart,  // DD-MM-YYYY
+      weekEnd: formattedWeekEnd,      // DD-MM-YYYY
+      weekOffset,                     // for prev/next buttons
+    });
+  }
+);
+
+
+
+
+
+
+// ---------- Leaderboard CSV Export (Admins only) ----------
+app.get(
+  '/leaderboard/export',
+  requireRole('admin', 'subadmin'),
+  async (req, res) => {
+    const currentUser = req.session.user;
+
+    const weekOffset = parseInt(req.query.weekOffset || '0', 10) || 0;
+    const { weekStart, weekEnd } = getWeekRange(weekOffset);
+    const formattedWeekStart = formatDateDDMMYYYY(weekStart);
+    const formattedWeekEnd = formatDateDDMMYYYY(weekEnd);
+
+    const { data: users, error: usersError } = await fromOrg(req, 'users')
+      .select('*');
+
+    if (usersError) {
+      console.error('Error loading users for leaderboard export:', usersError);
+      return res.status(500).send('Error exporting leaderboard');
+    }
+
+    const { data: campaigns } = await fromOrg(req, 'campaigns')
+      .select('*');
+
+    const { data: teams } = await fromOrg(req, 'teams').select('*');
+
+    const { data: allSales, error: salesError } = await fromOrg(req, 'sales')
+      .select('*')
+      .gte('date', weekStart)
+      .lt('date', weekEnd);
+
+    if (salesError) {
+      console.error('Error loading sales for leaderboard export:', salesError);
+      return res.status(500).send('Error exporting leaderboard');
+    }
+
+    const entries = (users || []).map((c) => {
+      const campaign =
+        (campaigns || []).find((cam) => cam.id === c.campaign_id) ||
+        null;
+      const team = (teams || []).find((t) => t.id === c.team_id) || null;
+
+      const userSales = (allSales || []).filter(
+        (s) => s.user_id === c.id
+      );
+
+      const {
+        totalSales,
+        revenue,
+        cost,
+        bondCalculated,
+        bondBalance,
+        profit,
+      } = calculateUserFinancials(c, campaign, userSales);
+
+      const kpiTarget = Number(c.kpi_target) || 0;
+      const kpiProgress =
+        kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+      const onOrAboveKpi = kpiTarget > 0 && totalSales >= kpiTarget;
+
+      return {
+        id: c.id,
+        legal_name: c.legal_name,
+        email: c.email,
+        employment_type: c.employment_type || 'user',
+        team_name: team ? team.name : '',
+        campaign_name: campaign ? campaign.name : '',
+        total_sales: totalSales,
+        revenue,
+        cost,
+        bond_held: bondCalculated,
+        bond_balance: bondBalance,
+        profit,
+        kpi_target: kpiTarget,
+        kpi_progress: kpiProgress,
+        on_or_above_kpi: onOrAboveKpi,
+      };
+    });
+
+    // Sort same as UI
+    entries.sort((a, b) => {
+      const ap = a.kpi_progress || 0;
+      const bp = b.kpi_progress || 0;
+      if (bp !== ap) return bp - ap;
+      const asales = a.total_sales || 0;
+      const bsales = b.total_sales || 0;
+      return bsales - asales;
+    });
+
+    // Build CSV
+    const header = [
+      'Rank',
+      'Legal Name',
+      'Email',
+      'Employment Type',
+      'Team',
+      'Campaign',
+      'Total Sales',
+      'Revenue',
+      'Cost',
+      'Bond Held',
+      'Bond Balance',
+      'Profit',
+      'KPI Target',
+      'KPI Progress (%)',
+      'On/Above KPI',
+    ];
+
+    const rows = entries.map((e, idx) => [
+      idx + 1,
+      e.legal_name || '',
+      e.email || '',
+      e.employment_type || '',
+      e.team_name || '',
+      e.campaign_name || '',
+      (e.total_sales || 0).toFixed(2),
+      (e.revenue || 0).toFixed(2),
+      (e.cost || 0).toFixed(2),
+      (e.bond_held || 0).toFixed(2),
+      (e.bond_balance || 0).toFixed(2),
+      (e.profit || 0).toFixed(2),
+      (e.kpi_target || 0).toFixed(2),
+      e.kpi_progress != null ? e.kpi_progress.toFixed(2) : '',
+      e.on_or_above_kpi ? 'YES' : 'NO',
+    ]);
+
+    const csvLines = [
+      header.join(','),
+      ...rows.map((r) => r.join(',')),
+    ];
+    const csvContent = csvLines.join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="leaderboard-${formattedWeekStart}-to-${formattedWeekEnd}.csv"`
+    );
+    res.send(csvContent);
+  }
+);
+
+
+// ---------- Embedded Leaderboard for a specific Campaign ----------
+app.get('/leaderboard/embed', async (req, res) => {
+  const { campaign_id, weekOffset: rawWeekOffset } = req.query;
+
+  if (!campaign_id) {
+    return res.status(400).send('campaign_id is required');
+  }
+
+  // Optional week offset: 0=this week, -1=last week, +1=next week...
+  const weekOffset = parseInt(rawWeekOffset || '0', 10) || 0;
+  const { weekStart, weekEnd } = getWeekRange(weekOffset);
+  const formattedWeekStart = formatDateDDMMYYYY(weekStart);
+  const formattedWeekEnd = formatDateDDMMYYYY(weekEnd);
+
+  // 1) Load campaign (for title)
+  const { data: campaign, error: campaignError } = await fromOrg(req, 'campaigns')
+    .select('*')
+    .eq('id', campaign_id)
+    .single();
+
+  if (campaignError || !campaign) {
+    console.error('Error loading campaign for embedded leaderboard:', campaignError);
+    return res.status(404).send('Campaign not found');
+  }
+
+  // 2) Load users on this campaign
+  const { data: users, error: usersError } = await fromOrg(req, 'users')
+    .select('*')
+    .eq('campaign_id', campaign_id);
+
+  if (usersError) {
+    console.error('Error loading users for embedded leaderboard:', usersError);
+    return res.status(500).send('Error loading leaderboard');
+  }
+
+  // 3) Load this week’s sales only
+  const { data: weekSales, error: salesError } = await fromOrg(req, 'sales')
+    .select('*')
+    .gte('date', weekStart)
+    .lt('date', weekEnd);
+
+  if (salesError) {
+    console.error('Error loading sales for embedded leaderboard:', salesError);
+    return res.status(500).send('Error loading leaderboard');
+  }
+
+  // 4) Build leaderboard entries
+  const entries = (users || []).map((c) => {
+    const userSales = (weekSales || []).filter(
+      (s) => s.user_id === c.id
+    );
+
+    const {
+      totalSales,
+      revenue,
+      cost,
+      bondCalculated,
+      bondBalance,
+      profit,
+    } = calculateUserFinancials(c, campaign, userSales);
+
+    const kpiTarget = Number(c.kpi_target) || 0;
+    const kpiProgress =
+      kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+    const onOrAboveKpi = kpiTarget > 0 && totalSales >= kpiTarget;
+
+    return {
+      id: c.id,
+      legal_name: c.legal_name,
+      email: c.email,
+      employment_type: c.employment_type || 'user',
+      team_name: null, // if you want teams, you can join them too
+      total_sales: totalSales,
+      profit,
+      kpi_target: kpiTarget,
+      kpi_progress: kpiProgress,
+      kpi_label: c.kpi_label || null,
+      on_or_above_kpi: onOrAboveKpi,
+    };
+  });
+
+  // Sort: by KPI%, then total sales
+  entries.sort((a, b) => {
+    const ap = a.kpi_progress || 0;
+    const bp = b.kpi_progress || 0;
+    if (bp !== ap) return bp - ap;
+    const asales = a.total_sales || 0;
+    const bsales = b.total_sales || 0;
+    return bsales - asales;
+  });
+
+  res.render('leaderboard_embed', {
+    campaignName: campaign.name,
+    entries,
+    weekStart: formattedWeekStart,
+    weekEnd: formattedWeekEnd,
+  });
+});
+
+// ---------- Reports ----------
+app.get(
+  '/reports',
+  requireRole('admin', 'subadmin', 'user'),
+  async (req, res) => {
+    const currentUser = req.session.user;
+
+    const weekOffset = parseInt(req.query.weekOffset || '0', 10) || 0;
+    const { weekStart, weekEnd } = getWeekRange(weekOffset);
+
+    // Load base data (scoped)
+    const { data: users, error: usersError } = await fromOrg(req, 'users').select('*');
+    if (usersError) {
+      console.error('Error loading users for reports:', usersError);
+      return res.status(500).send('Error loading reports');
+    }
+
+    const { data: campaigns, error: campaignsError } = await fromOrg(req, 'campaigns').select('*');
+    if (campaignsError) {
+      console.error('Error loading campaigns for reports:', campaignsError);
+    }
+
+    const { data: teams, error: teamsError } = await fromOrg(req, 'teams').select('*');
+    if (teamsError) {
+      console.error('Error loading teams for reports:', teamsError);
+    }
+
+    // Only load this week’s sales
+    const { data: allSales, error: salesError } = await fromOrg(req, 'sales')
+      .select('*')
+      .gte('date', weekStart)
+      .lt('date', weekEnd);
+
+    if (salesError) {
+      console.error('Error loading sales for reports:', salesError);
+      return res.status(500).send('Error loading reports');
+    }
+
+    const isAdmin = currentUser.role === 'admin' || currentUser.role === 'subadmin';
+
+    let scopedUsers = users || [];
+    let currentTeamName = null;
+
+    if (!isAdmin) {
+      // User view: show their team if they have one, otherwise just themselves
+      const { data: me, error: meError } = await fromOrg(req, 'users')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .single();
+
+      if (meError || !me) {
+        console.error('Error loading current user for reports scope:', meError);
+        return res.status(404).send('Profile not found for reports');
+      }
+
+      if (me.team_id) {
+        scopedUsers = scopedUsers.filter((c) => c.team_id === me.team_id);
+        const team = (teams || []).find((t) => t.id === me.team_id);
+        currentTeamName = team ? team.name : null;
+      } else {
+        scopedUsers = scopedUsers.filter((c) => c.id === me.id);
+      }
+    }
+
+    // Build entries
+    const entries = scopedUsers.map((c) => {
+      const campaign = (campaigns || []).find((cam) => cam.id === c.campaign_id) || null;
+      const team = (teams || []).find((t) => t.id === c.team_id) || null;
+
+      const userSales = (allSales || []).filter((s) => s.user_id === c.id);
+
+      const { totalSales } = calculateUserFinancials(c, campaign, userSales);
+
+      const kpiTarget = Number(c.kpi_target) || 0;
+      const kpiProgress = kpiTarget > 0 ? (totalSales / kpiTarget) * 100 : null;
+      const onOrAboveKpi = kpiTarget > 0 && totalSales >= kpiTarget;
+
+      return {
+        id: c.id,
+        legal_name: c.legal_name,
+        email: c.email,
+        employment_type: c.employment_type || 'user',
+        team_name: team ? team.name : null,
+        campaign_name: campaign ? campaign.name : null,
+        total_sales: totalSales,
+        kpi_target: kpiTarget,
+        kpi_progress: kpiProgress,
+        kpi_label: c.kpi_label || null,
+        on_or_above_kpi: onOrAboveKpi,
+      };
+    });
+
+    // Sort: by total sales (reports intent) OR by KPI progress. Here we’ll do Total Sales first.
+    entries.sort((a, b) => {
+      const asales = a.total_sales || 0;
+      const bsales = b.total_sales || 0;
+      return bsales - asales;
+    });
+
+    res.render('reports', {
+      entries,
+      isAdmin,
+      currentTeamName,
+      weekStart: formatDateDDMMYYYY(weekStart),
+      weekEnd: formatDateDDMMYYYY(weekEnd),
+      weekOffset,
+    });
+  }
+);
+
+
+// ---------- Start Server ----------
+const PORT = process.env.PORT || 3000;
+
+probeOrgScoping()
+  .catch(() => {})
+  .then(() => ensureDefaultAdmin())
+  .then(() => {
+    app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+});

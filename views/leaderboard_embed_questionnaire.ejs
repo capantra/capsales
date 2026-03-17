@@ -1,0 +1,155 @@
+<%- include('partials/header-simple') %>
+
+<div class="card">
+  <h1 class="page-title">End-of-Day Questionnaire</h1>
+  <p class="muted" style="margin-top:0.25rem;">
+    Team member: <strong><%= user.legal_name || user.email || 'Unnamed' %></strong>
+  </p>
+
+  <% if (error) { %>
+    <div class="error" style="margin-top:0.8rem;"><%= error %></div>
+  <% } %>
+
+  <% if (success) { %>
+    <div style="margin-top:0.8rem; padding:0.65rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#86efac; font-size:0.9rem;">
+      <%= success %>
+    </div>
+  <% } %>
+
+  <% if (hasSubmittedToday) { %>
+    <div style="margin-top:1rem; padding:1rem; border-radius:8px; border:1px solid rgba(51,65,85,0.8); background:rgba(15,23,42,0.8);">
+      <p style="margin:0;"><strong>Already submitted today.</strong></p>
+      <% if (existingResponse) { %>
+        <p class="muted" style="margin-top:0.45rem; margin-bottom:0;">
+          Submitted at <%= new Date(existingResponse.created_at || existingResponse.submission_date).toLocaleString() %>
+        </p>
+      <% } %>
+    </div>
+
+    <div style="margin-top:1rem;">
+      <a href="/leaderboard/embed/<%= encodeURIComponent(token) %>?weekOffset=<%= weekOffset %>" class="btn secondary">
+        Back to Leaderboard
+      </a>
+    </div>
+  <% } else if (!templates || templates.length === 0) { %>
+    <div style="margin-top:1rem; padding:1rem; border-radius:8px; border:1px solid rgba(51,65,85,0.8); background:rgba(15,23,42,0.8);">
+      <p style="margin:0;">No relevant questionnaire template is configured for today.</p>
+    </div>
+
+    <div style="margin-top:1rem;">
+      <a href="/leaderboard/embed/<%= encodeURIComponent(token) %>?weekOffset=<%= weekOffset %>&statusSuccess=<%= encodeURIComponent((user.legal_name || 'Team member') + ' ended the day.') %>" class="btn secondary">
+        Back to Leaderboard
+      </a>
+    </div>
+  <% } else { %>
+    <% const template = templates[0]; %>
+
+    <form method="POST" action="/leaderboard/embed/<%= encodeURIComponent(token) %>/questionnaire/submit" style="margin-top:1rem;">
+      <input type="hidden" name="user_id" value="<%= user.id %>" />
+      <input type="hidden" name="weekOffset" value="<%= weekOffset %>" />
+      <input type="hidden" name="template_id" value="<%= template.id %>" />
+
+      <h3 style="margin-top:0;"><%= template.name %></h3>
+      <% if (template.description) { %>
+        <p class="muted" style="margin-top:0.25rem;"><%= template.description %></p>
+      <% } %>
+
+      <div class="form-grid" style="margin-top:0.8rem;">
+        <div class="form-group">
+          <label for="total_stops">Number of Sales *</label>
+          <input id="total_stops" name="total_stops" type="number" min="0" required />
+        </div>
+
+        <div class="form-group">
+          <label for="sales_value">Sales Value *</label>
+          <input id="sales_value" name="sales_value" type="number" min="0" step="0.01" required />
+        </div>
+
+        <div class="form-group">
+          <label for="hours_worked">Hours Worked *</label>
+          <input id="hours_worked" name="hours_worked" type="number" min="0" step="0.1" required value="6.5" readonly />
+        </div>
+
+        <div class="form-group" style="grid-column: span 2;">
+          <label for="notes">General Notes</label>
+          <textarea id="notes" name="notes" rows="3"></textarea>
+        </div>
+      </div>
+
+      <% if (template.questions) { %>
+        <% 
+          let questions = [];
+          if (Array.isArray(template.questions)) {
+            questions = template.questions;
+          } else {
+            try {
+              const parsed = JSON.parse(template.questions);
+              questions = Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+              questions = [];
+            }
+          }
+        %>
+        <% if (questions.length > 0) { %>
+          <h3 style="margin-top:1.2rem;">Additional Questions</h3>
+
+          <div class="form-grid" style="margin-top:0.4rem;">
+            <% questions.forEach((question, idx) => { %>
+              <div class="form-group" style="grid-column: span 2;">
+                <label for="q_<%= idx %>">
+                  <%= question.text %>
+                  <% if (question.required) { %>*<% } %>
+                </label>
+
+                <% if (question.type === 'text') { %>
+                  <input type="text" id="q_<%= idx %>" name="question_<%= idx %>" <%= question.required ? 'required' : '' %> />
+                <% } else if (question.type === 'number') { %>
+                  <input type="number" id="q_<%= idx %>" name="question_<%= idx %>" <%= question.required ? 'required' : '' %> />
+                <% } else if (question.type === 'textarea') { %>
+                  <textarea id="q_<%= idx %>" name="question_<%= idx %>" rows="4" <%= question.required ? 'required' : '' %>></textarea>
+                <% } else if (question.type === 'select') { %>
+                  <select id="q_<%= idx %>" name="question_<%= idx %>" <%= question.required ? 'required' : '' %>>
+                    <option value="">-- Select --</option>
+                    <% (question.options || []).forEach((opt) => { %>
+                      <option value="<%= opt %>"><%= opt %></option>
+                    <% }); %>
+                  </select>
+                <% } else if (question.type === 'radio') { %>
+                  <div>
+                    <% (question.options || []).forEach((opt) => { %>
+                      <label style="display:block; margin-bottom:0.45rem;">
+                        <input
+                          type="radio"
+                          name="question_<%= idx %>"
+                          value="<%= opt %>"
+                          <%= question.required ? 'required' : '' %>
+                        />
+                        <%= opt %>
+                      </label>
+                    <% }); %>
+                  </div>
+                <% } else if (question.type === 'checkbox') { %>
+                  <div>
+                    <% (question.options || []).forEach((opt, optIdx) => { %>
+                      <label style="display:block; margin-bottom:0.45rem;">
+                        <input type="checkbox" name="question_<%= idx %>_<%= optIdx %>" value="<%= opt %>" />
+                        <%= opt %>
+                      </label>
+                    <% }); %>
+                  </div>
+                <% } %>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+      <% } %>
+
+      <div style="margin-top:1.25rem; display:flex; gap:0.55rem; flex-wrap:wrap;">
+        <button type="submit" class="btn">Submit Questionnaire</button>
+        <a href="/leaderboard/embed/<%= encodeURIComponent(token) %>?weekOffset=<%= weekOffset %>" class="btn secondary">Cancel</a>
+      </div>
+    </form>
+  <% } %>
+</div>
+
+<%- include('partials/footer-simple') %>

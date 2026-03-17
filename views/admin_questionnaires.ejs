@@ -1,0 +1,84 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1>End-of-Shift Questionnaire Templates</h1>
+      <div class="card-header-subtitle">
+        Existing templates are shown below. Use New Template to add another questionnaire.
+      </div>
+    </div>
+    <div class="card-header-actions">
+      <a href="/admin/questionnaire-responses" class="btn btn-secondary">View Responses</a>
+      <a href="/admin/questionnaires/edit" class="btn btn-primary">+ New Template</a>
+    </div>
+  </div>
+
+  <% if (success) { %>
+    <div class="success-banner" style="margin-bottom:1rem;"><%= success %></div>
+  <% } %>
+  <% if (error) { %>
+    <div class="error" style="margin-bottom:1rem;"><%= error %></div>
+  <% } %>
+
+  <% if (templates.length === 0) { %>
+    <div style="padding:2rem; text-align:center; border-radius:0.75rem; border:1px solid rgba(51, 65, 85, 0.8); background:rgba(15, 23, 42, 0.75);">
+      <p class="muted" style="margin-bottom:1rem;">No questionnaire templates created yet.</p>
+      <a href="/admin/questionnaires/edit" class="btn btn-primary">Create Your First Template</a>
+    </div>
+  <% } else { %>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Questions</th>
+            <th>Trigger Time</th>
+            <th>Trigger Days</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% templates.forEach((template) => { %>
+            <% let questionCount = 0; %>
+            <%
+              if (Array.isArray(template.questions)) {
+                questionCount = template.questions.length;
+              } else {
+                try {
+                  const parsedQuestions = JSON.parse(template.questions || '[]');
+                  questionCount = Array.isArray(parsedQuestions) ? parsedQuestions.length : 0;
+                } catch (_) {}
+              }
+            %>
+            <tr>
+              <td><strong><%= template.name %></strong></td>
+              <td><%= template.description || '-' %></td>
+              <td><%= questionCount %> questions</td>
+              <td><%= template.trigger_time || '18:00:00' %></td>
+              <td>
+                <span class="badge badge-info">
+                  <%= template.trigger_days === 'weekdays' ? 'Mon-Fri' : template.trigger_days === 'daily' ? 'Daily' : template.trigger_days %>
+                </span>
+              </td>
+              <td>
+                <% if (template.is_active) { %>
+                  <span class="badge badge-success">Active</span>
+                <% } else { %>
+                  <span class="badge">Inactive</span>
+                <% } %>
+              </td>
+              <td>
+                <a href="/admin/questionnaires/<%= template.id %>/edit" class="btn btn-sm btn-secondary">Edit</a>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/footer') %>

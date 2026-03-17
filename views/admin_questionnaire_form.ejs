@@ -1,0 +1,281 @@
+<%- include('partials/header') %>
+
+<% let parsedQuestions = []; %>
+<%
+  if (template && template.questions) {
+    if (Array.isArray(template.questions)) {
+      parsedQuestions = template.questions;
+    } else {
+      try {
+        const parsed = JSON.parse(template.questions);
+        parsedQuestions = Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        parsedQuestions = [];
+      }
+    }
+  }
+
+  parsedQuestions = (parsedQuestions || [])
+    .map((question) => {
+      if (question && typeof question === 'object' && !Array.isArray(question)) {
+        return question;
+      }
+      if (typeof question === 'string') {
+        try {
+          const parsedQuestion = JSON.parse(question);
+          if (parsedQuestion && typeof parsedQuestion === 'object' && !Array.isArray(parsedQuestion)) {
+            return parsedQuestion;
+          }
+        } catch (_) {}
+      }
+      return null;
+    })
+    .filter((question) => question && String(question.text || '').trim().length > 0);
+%>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1><%= template ? 'Edit' : 'Create' %> Questionnaire Template</h1>
+      <div class="card-header-subtitle">
+        Build the end-of-shift questionnaire shown to users.
+      </div>
+    </div>
+  </div>
+
+  <form method="POST" action="/admin/questionnaires/save" id="questionnaireForm">
+    <% if (template) { %>
+      <input type="hidden" name="id" value="<%= template.id %>" />
+    <% } %>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="name">Template Name *</label>
+            <input
+              type="text"
+              id="name"
+              name="name"
+              value="<%= template ? template.name : '' %>"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="description">Description</label>
+            <textarea
+              id="description"
+              name="description"
+              rows="3"
+            ><%= template ? (template.description || '') : '' %></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="trigger_time">Reminder Time (24h format)</label>
+            <input
+              type="time"
+              id="trigger_time"
+              name="trigger_time"
+              value="<%= template ? (template.trigger_time || '18:00:00') : '18:00:00' %>"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="trigger_days">Reminder Days</label>
+            <select id="trigger_days" name="trigger_days">
+              <option value="weekdays" <%= template && template.trigger_days === 'weekdays' ? 'selected' : '' %>>
+                Weekdays (Mon-Fri)
+              </option>
+              <option value="daily" <%= template && template.trigger_days === 'daily' ? 'selected' : '' %>>
+                Daily
+              </option>
+              <option value="weekend" <%= template && template.trigger_days === 'weekend' ? 'selected' : '' %>>
+                Weekend Only
+              </option>
+            </select>
+          </div>
+        </div>
+
+    <div style="margin-top:2rem;">
+      <div class="card-header-title" style="margin-bottom:1rem;">
+        <h2 style="margin:0; font-size:1rem;">Questionnaire Questions</h2>
+        <div class="card-header-subtitle">
+          Standard fields (Number of Sales, Sales Value, fixed 6.5 Hours Worked, Notes) are always included.
+        </div>
+      </div>
+
+      <div id="questionsContainer" data-initial-count="<%= parsedQuestions.length %>">
+        <% if (parsedQuestions.length > 0) { %>
+          <% parsedQuestions.forEach((q, index) => { %>
+            <div class="question-item" data-index="<%= index %>">
+              <div class="form-grid" style="padding:1rem; border-radius:8px; margin-bottom:1rem; border:1px solid rgba(51, 65, 85, 0.8); background:rgba(15, 23, 42, 0.8);">
+                <div class="form-group">
+                  <label>Question Text</label>
+                  <input
+                    type="text"
+                    class="question-text"
+                    value="<%= q.text %>"
+                    placeholder="Enter question text"
+                  />
+                </div>
+                <div class="form-group">
+                  <label>Question Type</label>
+                  <select class="question-type">
+                    <option value="text" <%= q.type === 'text' ? 'selected' : '' %>>Text Input</option>
+                    <option value="number" <%= q.type === 'number' ? 'selected' : '' %>>Number Input</option>
+                    <option value="textarea" <%= q.type === 'textarea' ? 'selected' : '' %>>Long Text (Textarea)</option>
+                    <option value="select" <%= q.type === 'select' ? 'selected' : '' %>>Dropdown Select</option>
+                    <option value="radio" <%= q.type === 'radio' ? 'selected' : '' %>>Multiple Choice (Radio)</option>
+                    <option value="checkbox" <%= q.type === 'checkbox' ? 'selected' : '' %>>Checkboxes</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Required?</label>
+                  <input type="checkbox" class="question-required" <%= q.required ? 'checked' : '' %> />
+                </div>
+                <div class="form-group" style="grid-column: span 2;">
+                  <label>Options (comma-separated, for select/radio/checkbox)</label>
+                  <input
+                    type="text"
+                    class="question-options"
+                    value="<%= q.options ? q.options.join(', ') : '' %>"
+                    placeholder="Option 1, Option 2, Option 3"
+                  />
+                </div>
+                <div class="form-group" style="grid-column: span 2;">
+                  <label>Auto-map this answer to</label>
+                  <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+                    <label style="display:flex; align-items:center; gap:0.35rem;">
+                      <input type="checkbox" class="question-map-hours" <%= q.map_to_hours_worked ? 'checked' : '' %> onchange="handleMetricMapping(this)" />
+                      Hours Worked
+                    </label>
+                    <label style="display:flex; align-items:center; gap:0.35rem;">
+                      <input type="checkbox" class="question-map-sales-count" <%= q.map_to_sales_count ? 'checked' : '' %> onchange="handleMetricMapping(this)" />
+                      Sales Count
+                    </label>
+                    <label style="display:flex; align-items:center; gap:0.35rem;">
+                      <input type="checkbox" class="question-map-sales-value" <%= q.map_to_sales_value ? 'checked' : '' %> onchange="handleMetricMapping(this)" />
+                      Sales Value
+                    </label>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm" onclick="removeQuestion(this)">Remove</button>
+              </div>
+            </div>
+          <% }); %>
+        <% } %>
+      </div>
+
+      <button type="button" class="btn btn-secondary" onclick="addQuestion()">+ Add Question</button>
+    </div>
+
+    <input type="hidden" name="questions_json" id="questions_json" />
+
+    <div style="margin-top:2rem; display:flex; gap:1rem;">
+      <button type="submit" class="btn btn-primary">Save Template</button>
+      <a href="/admin/questionnaires" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+
+<script>
+let questionIndex = parseInt(document.getElementById('questionsContainer').dataset.initialCount || '0', 10);
+
+function addQuestion() {
+  const container = document.getElementById('questionsContainer');
+  const questionHTML = `
+    <div class="question-item" data-index="${questionIndex}">
+      <div class="form-grid" style="padding:1rem; border-radius:8px; margin-bottom:1rem; border:1px solid rgba(51, 65, 85, 0.8); background:rgba(15, 23, 42, 0.8);">
+        <div class="form-group">
+          <label>Question Text</label>
+          <input type="text" class="question-text" placeholder="Enter question text" />
+        </div>
+        <div class="form-group">
+          <label>Question Type</label>
+          <select class="question-type">
+            <option value="text">Text Input</option>
+            <option value="number">Number Input</option>
+            <option value="textarea">Long Text (Textarea)</option>
+            <option value="select">Dropdown Select</option>
+            <option value="radio">Multiple Choice (Radio)</option>
+            <option value="checkbox">Checkboxes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Required?</label>
+          <input type="checkbox" class="question-required" />
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label>Options (comma-separated, for select/radio/checkbox)</label>
+          <input type="text" class="question-options" placeholder="Option 1, Option 2, Option 3" />
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label>Auto-map this answer to</label>
+          <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:0.35rem;">
+              <input type="checkbox" class="question-map-hours" onchange="handleMetricMapping(this)" />
+              Hours Worked
+            </label>
+            <label style="display:flex; align-items:center; gap:0.35rem;">
+              <input type="checkbox" class="question-map-sales-count" onchange="handleMetricMapping(this)" />
+              Sales Count
+            </label>
+            <label style="display:flex; align-items:center; gap:0.35rem;">
+              <input type="checkbox" class="question-map-sales-value" onchange="handleMetricMapping(this)" />
+              Sales Value
+            </label>
+          </div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" onclick="removeQuestion(this)">Remove</button>
+      </div>
+    </div>
+  `;
+  container.insertAdjacentHTML('beforeend', questionHTML);
+  questionIndex++;
+}
+
+function removeQuestion(btn) {
+  btn.closest('.question-item').remove();
+}
+
+function handleMetricMapping(changedCheckbox) {
+  if (!changedCheckbox || !changedCheckbox.checked) return;
+  const row = changedCheckbox.closest('.question-item');
+  if (!row) return;
+
+  row.querySelectorAll('.question-map-hours, .question-map-sales-count, .question-map-sales-value').forEach((checkbox) => {
+    if (checkbox !== changedCheckbox) {
+      checkbox.checked = false;
+    }
+  });
+}
+
+document.getElementById('questionnaireForm').addEventListener('submit', function(e) {
+  const questions = [];
+  document.querySelectorAll('.question-item').forEach((item) => {
+    const text = item.querySelector('.question-text').value;
+    const type = item.querySelector('.question-type').value;
+    const required = item.querySelector('.question-required').checked;
+    const optionsStr = item.querySelector('.question-options').value;
+    const options = optionsStr ? optionsStr.split(',').map(o => o.trim()).filter(o => o) : [];
+    const mapToHoursWorked = item.querySelector('.question-map-hours')?.checked === true;
+    const mapToSalesCount = item.querySelector('.question-map-sales-count')?.checked === true;
+    const mapToSalesValue = item.querySelector('.question-map-sales-value')?.checked === true;
+
+    if (text) {
+      questions.push({
+        text,
+        type,
+        required,
+        options,
+        map_to_hours_worked: mapToHoursWorked,
+        map_to_sales_count: mapToSalesCount,
+        map_to_sales_value: mapToSalesValue,
+      });
+    }
+  });
+
+  document.getElementById('questions_json').value = JSON.stringify(questions);
+});
+</script>
+
+<%- include('partials/footer') %>

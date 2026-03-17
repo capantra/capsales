@@ -1,0 +1,329 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">Sales & Cancellations</h1>
+  <p style="font-size:0.9rem; color:#9ca3af;">
+    Add sales and cancellations for
+    <strong><%= user.legal_name || user.email || 'User' %></strong>.
+    For employees, make sure to capture hours worked so cost and profit can be calculated correctly.
+  </p>
+
+  <!-- Meta chips -->
+  <div
+    style="
+      display:flex;
+      flex-wrap:wrap;
+      gap:0.5rem;
+      margin-bottom:1rem;
+      font-size:0.8rem;
+    "
+  >
+    <span
+      style="
+        display:inline-flex;
+        align-items:center;
+        gap:0.4rem;
+        padding:0.2rem 0.7rem;
+        border-radius:999px;
+        border:1px solid rgba(156,163,175,0.7);
+        background:rgba(15,23,42,0.9);
+      "
+    >
+      <span style="opacity:0.7;">Type:</span>
+      <strong style="text-transform:capitalize;">
+        <%= user.employment_type || 'user' %>
+      </strong>
+    </span>
+
+    <% if (user.team && user.team.name) { %>
+      <span
+        style="
+          display:inline-flex;
+          align-items:center;
+          gap:0.4rem;
+          padding:0.2rem 0.7rem;
+          border-radius:999px;
+          border:1px solid rgba(156,163,175,0.7);
+          background:rgba(15,23,42,0.9);
+        "
+      >
+        <span style="opacity:0.7;">Team:</span>
+        <strong><%= user.team.name %></strong>
+      </span>
+    <% } %>
+
+    <% if (user.campaign && user.campaign.name) { %>
+      <span
+        style="
+          display:inline-flex;
+          align-items:center;
+          gap:0.4rem;
+          padding:0.2rem 0.7rem;
+          border-radius:999px;
+          border:1px solid rgba(156,163,175,0.7);
+          background:rgba(15,23,42,0.9);
+        "
+      >
+        <span style="opacity:0.7;">Campaign:</span>
+        <strong><%= user.campaign.name %></strong>
+      </span>
+    <% } %>
+  </div>
+
+  <!-- Error message -->
+  <% if (error) { %>
+    <div class="error" style="margin-bottom:1rem;"><%= error %></div>
+  <% } %>
+  <% if (success) { %>
+    <div style="margin-bottom:1rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#bbf7d0; font-size:0.9rem;">
+      <%= success %>
+    </div>
+  <% } %>
+
+  <!-- NEW ENTRY FORM -->
+  <div class="card" style="padding:1rem 1rem; margin-bottom:1.5rem;">
+    <h3 style="margin-top:0;">Add Sale / Cancellation</h3>
+
+    <% if ((user.employment_type || 'user') === 'employee') { %>
+      <p style="font-size:0.8rem; color:#9ca3af; margin-bottom:0.75rem;">
+        This is an <strong>employee</strong>. Cost is calculated using
+        <strong>Hours Worked (EH)</strong> × Hourly Rate × 1.12, so make sure you
+        enter hours worked for each sale.
+      </p>
+    <% } else { %>
+      <p style="font-size:0.8rem; color:#9ca3af; margin-bottom:0.75rem;">
+        For users, hours are optional and cost is based on sales × Multiply.
+      </p>
+    <% } %>
+
+    <form
+      method="POST"
+      action="/admin/users/<%= user.id %>/sales"
+    >
+      <div class="form-grid">
+        <!-- Date -->
+        <div class="form-group">
+          <label for="date">Date</label>
+          <input
+            id="date"
+            name="date"
+            type="date"
+            value="<%= new Date().toISOString().slice(0,10) %>"
+            required
+          />
+        </div>
+
+        <!-- Type -->
+        <div class="form-group">
+          <label for="type">Type</label>
+          <select id="type" name="type">
+            <option value="sale">Sale</option>
+            <option value="cancellation">Cancellation</option>
+          </select>
+        </div>
+
+        <!-- Applied To -->
+        <div class="form-group">
+          <label for="applied_to">Applied To</label>
+          <select id="applied_to" name="applied_to">
+            <option value="sales">Sales (reduce total S)</option>
+            <option value="bond">Bond (reduce bond held)</option>
+          </select>
+        </div>
+
+        <!-- Amount -->
+        <div class="form-group">
+          <label for="amount">Amount ($)</label>
+          <input
+            id="amount"
+            name="amount"
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="e.g. 100.00"
+          />
+        </div>
+
+        <!-- Sales Count -->
+        <div class="form-group">
+          <label for="sales_count">Total Sales (#)</label>
+          <input
+            id="sales_count"
+            name="sales_count"
+            type="number"
+            step="1"
+            min="0"
+            placeholder="e.g. 5"
+          />
+        </div>
+
+        <!-- Hours Worked (EH) -->
+        <div class="form-group">
+          <label for="hours_worked">
+            Hours Worked (EH)
+            <% if ((user.employment_type || 'user') === 'employee') { %>
+              <span style="font-weight:400; color:#9ca3af; font-size:0.75rem;">
+                (required for employees)
+              </span>
+            <% } else { %>
+              <span style="font-weight:400; color:#9ca3af; font-size:0.75rem;">
+                (optional for users)
+              </span>
+            <% } %>
+          </label>
+          <input
+            id="hours_worked"
+            name="hours_worked"
+            type="number"
+            step="0.25"
+            min="0"
+            placeholder="e.g. 7.5"
+          />
+        </div>
+
+        <!-- Note -->
+        <div class="form-group" style="grid-column:1 / -1;">
+          <label for="note">Note</label>
+          <input
+            id="note"
+            name="note"
+            type="text"
+            placeholder="Optional note or reference"
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn" style="margin-top:0.75rem;">
+        Save Entry
+      </button>
+    </form>
+  </div>
+
+  <!-- SALES HISTORY TABLE -->
+  <div class="card" style="padding:1rem 1rem;">
+    <h3 style="margin-top:0;">Sales History</h3>
+
+    <p style="font-size:0.8rem; color:#9ca3af; margin-bottom:0.5rem;">
+      Positive <strong>Sales</strong> increase S. <strong>Cancellations</strong> can either
+      reduce Sales (if applied to <em>Sales</em>) or reduce Bond (if applied to <em>Bond</em>).
+      For employees, <strong>Hours (EH)</strong> are used to calculate cost.
+    </p>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Applied To</th>
+            <th>Amount</th>
+            <th>Sales #</th>
+            <th>Hours (EH)</th>
+            <th>Source</th>
+            <th>Note</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!sales || sales.length === 0) { %>
+            <tr>
+              <td colspan="9" style="text-align:center;">
+                No sales history yet.
+              </td>
+            </tr>
+          <% } else { %>
+            <% sales.forEach(s => { %>
+              <tr>
+                <td data-label="Date">
+                  <input
+                    type="date"
+                    name="date"
+                    form="sale-edit-<%= s.id %>"
+                    value="<%= s.date ? String(s.date).slice(0,10) : '' %>"
+                    required
+                    style="min-width:145px;"
+                  />
+                </td>
+                <td data-label="Type">
+                  <select name="type" form="sale-edit-<%= s.id %>" style="min-width:120px;">
+                    <option value="sale" <%= s.type === 'sale' ? 'selected' : '' %>>Sale</option>
+                    <option value="cancellation" <%= s.type === 'cancellation' ? 'selected' : '' %>>Cancellation</option>
+                  </select>
+                </td>
+                <td data-label="Applied To">
+                  <select name="applied_to" form="sale-edit-<%= s.id %>" style="min-width:120px;">
+                    <option value="sales" <%= (s.applied_to || 'sales') === 'sales' ? 'selected' : '' %>>Sales</option>
+                    <option value="bond" <%= s.applied_to === 'bond' ? 'selected' : '' %>>Bond</option>
+                  </select>
+                </td>
+                <td data-label="Amount">
+                  <input
+                    type="number"
+                    name="amount"
+                    form="sale-edit-<%= s.id %>"
+                    min="0"
+                    step="0.01"
+                    value="<%= Number(s.amount || 0).toFixed(2) %>"
+                    style="min-width:110px;"
+                  />
+                </td>
+                <td data-label="Sales #">
+                  <input
+                    type="number"
+                    name="sales_count"
+                    form="sale-edit-<%= s.id %>"
+                    min="0"
+                    step="1"
+                    value="<%= s.sales_count != null ? s.sales_count : '' %>"
+                    style="min-width:90px;"
+                  />
+                </td>
+                <td data-label="Hours (EH)">
+                  <input
+                    type="number"
+                    name="hours_worked"
+                    form="sale-edit-<%= s.id %>"
+                    min="0"
+                    step="0.25"
+                    value="<%= s.hours_worked != null ? s.hours_worked : 0 %>"
+                    style="min-width:90px;"
+                  />
+                </td>
+                <td data-label="Source">
+                  <% if (s.entry_source === 'questionnaire_auto') { %>
+                    <span style="display:inline-flex; align-items:center; padding:0.15rem 0.55rem; border-radius:999px; border:1px solid rgba(56,189,248,0.5); background:rgba(14,116,144,0.2); color:#7dd3fc; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.04em;">Questionnaire Auto</span>
+                  <% } else { %>
+                    <span style="display:inline-flex; align-items:center; padding:0.15rem 0.55rem; border-radius:999px; border:1px solid rgba(156,163,175,0.6); background:rgba(15,23,42,0.9); color:#cbd5e1; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.04em;">Manual</span>
+                  <% } %>
+                </td>
+                <td data-label="Note">
+                  <input
+                    type="text"
+                    name="note"
+                    form="sale-edit-<%= s.id %>"
+                    value="<%= s.note || '' %>"
+                    style="min-width:220px;"
+                  />
+                </td>
+                <td data-label="Actions">
+                  <form id="sale-edit-<%= s.id %>" method="POST" action="/admin/users/<%= user.id %>/sales/<%= s.id %>/edit" style="margin:0;">
+                    <button type="submit" class="btn" style="white-space:nowrap;">Save</button>
+                  </form>
+                </td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- BACK LINK -->
+  <div style="margin-top:1.5rem;">
+    <a href="/admin/users/<%= user.id %>/view">
+      <button class="btn secondary">Back to User</button>
+    </a>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

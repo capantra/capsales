@@ -1,0 +1,169 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">Public Leaderboard Embeds</h1>
+  <p class="muted" style="margin-top:0.25rem;">
+    Create public tablet links for <strong>All</strong>, a specific <strong>Team</strong>, or a specific <strong>Campaign</strong>.
+    These links do not require login and support leaderboard, raffle entries, booth sign in/out, and day start/end actions.
+  </p>
+
+  <% if (statusError) { %>
+    <div class="error" style="margin-top:0.9rem;"><%= statusError %></div>
+  <% } %>
+
+  <% if (statusSuccess) { %>
+    <div style="margin-top:0.9rem; padding:0.65rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#86efac; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <% if (createdToken) { %>
+    <div style="margin-top:0.65rem; padding:0.65rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.15); color:#bae6fd; font-size:0.9rem;">
+      New link token created: <strong><%= createdToken %></strong>
+    </div>
+  <% } %>
+
+  <form method="POST" action="/admin/leaderboard-embeds" style="margin-top:1rem;">
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="label">Label (optional)</label>
+        <input id="label" name="label" type="text" placeholder="e.g. Team Alpha Tablet" />
+      </div>
+
+      <div class="form-group">
+        <label for="scope_type">Scope Type</label>
+        <select id="scope_type" name="scope_type" required>
+          <option value="all">All Teams & Campaigns</option>
+          <option value="team">Single Team</option>
+          <option value="campaign">Single Campaign</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="scope_id">Scope Value</label>
+        <select id="scope_id" name="scope_id">
+          <option value="">Not required for All scope</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top:0.8rem;">
+      <button type="submit" class="btn">Create Public Link</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <h3 style="margin-top:0;">Existing Public Links</h3>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Label</th>
+          <th>Scope</th>
+          <th>Status</th>
+          <th>Public URL</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!embeds || embeds.length === 0) { %>
+          <tr>
+            <td colspan="5" style="text-align:center;">No public links created yet.</td>
+          </tr>
+        <% } else { %>
+          <% embeds.forEach((embed) => { %>
+            <tr>
+              <td data-label="Label"><%= embed.label || '—' %></td>
+              <td data-label="Scope"><%= embed.scope_label %></td>
+              <td data-label="Status">
+                <span class="badge <%= embed.is_active ? 'badge-success' : 'badge-warn' %>">
+                  <%= embed.is_active ? 'Active' : 'Inactive' %>
+                </span>
+              </td>
+              <td data-label="Public URL">
+                <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+                  <input
+                    type="text"
+                    readonly
+                    value="<%= embed.public_url %>"
+                    style="min-width:260px; max-width:520px; width:100%;"
+                  />
+                  <button type="button" class="btn secondary" onclick="copyEmbedUrl('<%= embed.id %>')">Copy</button>
+                  <a href="<%= embed.public_url %>" target="_blank" class="btn secondary">Open</a>
+                </div>
+                <input type="hidden" id="embed_url_<%= embed.id %>" value="<%= embed.public_url %>" />
+              </td>
+              <td data-label="Action">
+                <% if (embed.is_active) { %>
+                  <form method="POST" action="/admin/leaderboard-embeds/<%= embed.id %>/deactivate" style="display:inline;">
+                    <button type="submit" class="btn secondary">Deactivate</button>
+                  </form>
+                <% } else { %>
+                  <span class="muted">Deactivated</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const scopeType = document.getElementById('scope_type');
+    const scopeId = document.getElementById('scope_id');
+
+    const teamOptions = <%- JSON.stringify((teams || []).map((team) => ({ id: team.id, label: team.name }))) %>;
+    const campaignOptions = <%- JSON.stringify((campaigns || []).map((campaign) => ({ id: campaign.id, label: campaign.name }))) %>;
+
+    function renderScopeOptions() {
+      const type = scopeType.value;
+      scopeId.innerHTML = '';
+
+      if (type === 'all') {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = 'Not required for All scope';
+        scopeId.appendChild(option);
+        scopeId.required = false;
+        return;
+      }
+
+      const allOption = document.createElement('option');
+      allOption.value = '';
+      allOption.textContent = type === 'team' ? 'Select Team' : 'Select Campaign';
+      scopeId.appendChild(allOption);
+
+      const source = type === 'team' ? teamOptions : campaignOptions;
+      source.forEach((item) => {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item.label || 'Unnamed';
+        scopeId.appendChild(option);
+      });
+
+      scopeId.required = true;
+    }
+
+    scopeType.addEventListener('change', renderScopeOptions);
+    renderScopeOptions();
+  })();
+
+  async function copyEmbedUrl(embedId) {
+    const input = document.getElementById(`embed_url_${embedId}`);
+    if (!input) return;
+
+    try {
+      await navigator.clipboard.writeText(input.value);
+      alert('Public link copied.');
+    } catch (_err) {
+      alert('Could not copy automatically. Please copy manually.');
+    }
+  }
+</script>
+
+<%- include('partials/footer') %>

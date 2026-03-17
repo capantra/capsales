@@ -1,0 +1,89 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <h1 class="page-title">My Campaigns</h1>
+  <p style="font-size:0.9rem; color:#4b5563;">
+    View the campaigns you own, including campaign-level sales and employees currently allocated to each campaign.
+  </p>
+
+  <% if (!campaigns || campaigns.length === 0) { %>
+    <p style="margin-top:1rem;">You currently have no campaigns assigned.</p>
+  <% } %>
+
+  <% if (campaigns && campaigns.length > 0) { %>
+    <% campaigns.forEach(c => { %>
+      <div class="card" style="margin-top:1rem; padding:1rem 1rem;">
+        <h3 style="margin-top:0; margin-bottom:0.25rem;"><%= c.name %></h3>
+
+        <p style="font-size:0.85rem; color:#4b5563; margin-bottom:0.25rem;">
+          <strong>Business:</strong> <%= c.owner_business_name || '-' %>
+          <% if (c.start_date || c.end_date) { %>
+            &nbsp;|&nbsp;
+            <strong>Dates:</strong>
+            <%= c.start_date || '—' %> → <%= c.end_date || '—' %>
+          <% } %>
+        </p>
+
+        <p style="font-size:0.85rem; color:#4b5563; margin-bottom:0.25rem;">
+          <strong>Campaign Multiply:</strong> <%= Number(c.campaign_multiply || 0).toFixed(2) %>
+          &nbsp;|&nbsp;
+          <strong>Campaign Bond %:</strong> <%= Number(c.campaign_bond_percentage || 0).toFixed(2) %>%
+          &nbsp;|&nbsp;
+          <strong>Total Sales:</strong> $<%= Number(c.totalSales || 0).toFixed(2) %>
+          &nbsp;|&nbsp;
+          <strong>Total Revenue:</strong> $<%= Number(c.totalRevenue || 0).toFixed(2) %>
+          &nbsp;|&nbsp;
+          <strong>Total Cost:</strong> $<%= Number(c.totalCost || 0).toFixed(2) %>
+          &nbsp;|&nbsp;
+          <strong>Total Profit:</strong> $<%= Number(c.totalProfit || 0).toFixed(2) %>
+          &nbsp;|&nbsp;
+          <strong>Projected Campaign Bond:</strong> $<%= Number(c.projectedBond || 0).toFixed(2) %>
+          <% if (c.owner_contract_file) { %>
+            &nbsp;|&nbsp;
+            <a href="<%= c.owner_contract_file %>" target="_blank">View Campaign Contract</a>
+          <% } %>
+        </p>
+
+        <% if (c.description) { %>
+          <p style="font-size:0.85rem; color:#374151; margin-bottom:0.5rem;">
+            <%= c.description %>
+          </p>
+        <% } %>
+
+        <h4 style="margin-top:1rem; margin-bottom:0.5rem;">Employees on this Campaign</h4>
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Team</th>
+              <th>Total Sales</th>
+              <th>Multiply</th>
+              <th>Bond Held</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (!c.users || c.users.length === 0) { %>
+              <tr>
+                <td colspan="5" style="text-align:center;">
+                  No employees currently allocated to this campaign.
+                </td>
+              </tr>
+            <% } else { %>
+              <% c.users.forEach(co => { %>
+                <tr>
+                  <td><%= co.name %></td>
+                  <td><%= co.team_name || '-' %></td>
+                  <td>$<%= Number(co.total_sales || 0).toFixed(2) %></td>
+                  <td><%= Number(co.multiply || 0).toFixed(2) %></td>
+                  <td>$<%= Number(co.bond_balance || 0).toFixed(2) %></td>
+                </tr>
+              <% }) %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% }) %>
+  <% } %>
+</div>
+
+<%- include('partials/footer') %>

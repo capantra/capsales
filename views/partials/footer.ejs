@@ -1,0 +1,142 @@
+  </main>
+
+  <% 
+    const appVersion = typeof version !== 'undefined' ? version : 'v1.2.0';
+    const navUser = authUser || user || null;
+    const navRoleRaw = String((navUser && navUser.role) || '').toLowerCase();
+    const navRole = navRoleRaw === 'contractor' ? 'user' : navRoleRaw;
+    const hasSidebar = navUser && ['admin', 'subadmin', 'user', 'owner'].includes(navRole);
+  %>
+
+  <% if (!hasSidebar) { %>
+  <footer class="site-footer-simple">
+    <div class="site-footer-inner-simple">
+
+      <!-- COPYRIGHT -->
+      <div class="footer-left">
+        Copyright &copy; <%= new Date().getFullYear() %> Capantra Pty Ltd. All rights reserved.
+      </div>
+
+      <!-- VERSION -->
+      <div class="footer-right">
+        <span class="footer-version">Version: <%= appVersion %></span>
+      </div>
+
+    </div>
+  </footer>
+  <% } %>
+
+  <!-- PWA Service Worker & Push Notifications -->
+  <% if (navRole === 'user') { %>
+  <script>
+    const vapidPublicKey = <%- JSON.stringify(vapidPublicKey || '') %>;
+
+    // Register service worker for PWA
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+        .then(registration => {
+          console.log('Service Worker registered:', registration);
+          registration.update();
+          
+          // Request push notification permission
+          if ('Notification' in window && 'PushManager' in window) {
+            requestNotificationPermission(registration);
+          }
+        })
+        .catch(error => {
+          console.error('Service Worker registration failed:', error);
+        });
+    }
+
+    // Request notification permission and subscribe to push
+    async function requestNotificationPermission(registration) {
+      if (Notification.permission === 'granted') {
+        await subscribeToPush(registration);
+      } else if (Notification.permission !== 'denied') {
+        const permission = await Notification.requestPermission();
+        if (permission === 'granted') {
+          await subscribeToPush(registration);
+        }
+      }
+    }
+
+    // Subscribe to push notifications
+    async function subscribeToPush(registration) {
+      if (!vapidPublicKey) {
+        console.warn('Push notifications disabled: VAPID_PUBLIC_KEY is not configured.');
+        return;
+      }
+
+      try {
+        const subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+        });
+
+        // Send subscription to server
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            endpoint: subscription.endpoint,
+            keys: {
+              p256dh: arrayBufferToBase64(subscription.getKey('p256dh')),
+              auth: arrayBufferToBase64(subscription.getKey('auth'))
+            }
+          })
+        });
+
+        console.log('Push subscription successful');
+      } catch (error) {
+        console.error('Push subscription failed:', error);
+      }
+    }
+
+    // Helper functions
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return window.btoa(binary);
+    }
+
+    // Show install prompt for PWA
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      
+      // Optionally show install button to user
+      console.log('PWA install available');
+    });
+  </script>
+  <% } else { %>
+  <script>
+    // Ensure stale user service workers do not interfere with admin/public navigation
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then(registrations => {
+          registrations.forEach((registration) => registration.unregister());
+        })
+        .catch(() => {});
+    }
+  </script>
+  <% } %>
+
+</body>
+</html>

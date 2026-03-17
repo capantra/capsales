@@ -1,0 +1,160 @@
+<%- include('partials/header') %>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-header-title">
+      <h1>Sales Incentive Reward Draw</h1>
+      <div class="card-header-subtitle">Create and manage raffle cycles with optional auto-repeat scheduling</div>
+    </div>
+    <div class="card-header-actions">
+      <button id="toggle-new-draw-form" type="button" class="btn btn-primary">+ New Draw</button>
+    </div>
+  </div>
+
+  <% if (statusError) { %>
+    <div class="error" style="margin-top:0.75rem;"><%= statusError %></div>
+  <% } %>
+
+  <% if (statusSuccess) { %>
+    <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#166534; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <div id="new-draw-form-card" class="card" style="display:none; margin-top:1rem; padding:1rem;">
+    <h3 style="margin-top:0;">Create New Draw</h3>
+    <form method="POST" action="/admin/raffles/save">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="name">Draw Name</label>
+          <input id="name" name="name" type="text" placeholder="March Sales Draw" required />
+        </div>
+
+        <div class="form-group">
+          <label for="start_date">Entry Start</label>
+          <input id="start_date" name="start_date" type="date" required />
+        </div>
+
+        <div class="form-group">
+          <label for="end_date">Entry End</label>
+          <input id="end_date" name="end_date" type="date" required />
+        </div>
+
+        <div class="form-group">
+          <label for="draw_date">Draw Date</label>
+          <input id="draw_date" name="draw_date" type="date" required />
+        </div>
+
+        <div class="form-group">
+          <label for="status">Status</label>
+          <select id="status" name="status">
+            <option value="draft">Draft</option>
+            <option value="active">Active</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="repeat_frequency">Repeat</label>
+          <select id="repeat_frequency" name="repeat_frequency">
+            <option value="none" selected>Do not repeat</option>
+            <option value="biweekly">2-weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="yearly">Yearly</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="grid-column:1 / -1;">
+          <label for="notes">Notes</label>
+          <textarea id="notes" name="notes" rows="3" placeholder="Optional internal notes"></textarea>
+        </div>
+      </div>
+
+      <button class="btn" type="submit">Create Draw</button>
+      <button id="cancel-new-draw-form" class="btn secondary" type="button" style="margin-left:0.5rem;">Cancel</button>
+    </form>
+  </div>
+
+  <div class="card" style="margin-top:1rem; padding:1rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+      <h3 style="margin:0;">Existing Draws</h3>
+      <a href="/admin/raffles/history"><button class="btn secondary" type="button">View Prize History</button></a>
+    </div>
+
+    <% if (!raffles || raffles.length === 0) { %>
+      <p style="color:#6b7280; margin:0;">No draws created yet.</p>
+    <% } else { %>
+      <div style="overflow-x:auto;">
+        <table class="table" style="margin-top:0.5rem;">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Entry Period</th>
+              <th>Draw Date</th>
+              <th>Repeat</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% raffles.forEach((raffle) => { %>
+              <% const repeatLabel = raffle.repeat_frequency === 'biweekly'
+                ? '2-weekly'
+                : raffle.repeat_frequency === 'monthly'
+                  ? 'Monthly'
+                  : raffle.repeat_frequency === 'quarterly'
+                    ? 'Quarterly'
+                    : raffle.repeat_frequency === 'yearly'
+                      ? 'Yearly'
+                      : 'None'; %>
+              <tr>
+                <td><%= raffle.name %></td>
+                <td><%= raffle.start_date %> → <%= raffle.end_date %></td>
+                <td><%= raffle.draw_date %></td>
+                <td><%= repeatLabel %></td>
+                <td>
+                  <span class="chip" style="color:<%= raffle.status === 'drawn' ? '#16a34a' : raffle.status === 'active' ? '#2563eb' : '#9ca3af' %>">
+                    <%= raffle.status %>
+                  </span>
+                </td>
+                <td>
+                  <a class="btn secondary" href="/admin/raffles/<%= raffle.id %>">View / Edit</a>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const toggleButton = document.getElementById('toggle-new-draw-form');
+    const cancelButton = document.getElementById('cancel-new-draw-form');
+    const formCard = document.getElementById('new-draw-form-card');
+    if (!toggleButton || !formCard) return;
+
+    function setButtonLabel() {
+      const isVisible = formCard.style.display !== 'none';
+      toggleButton.textContent = isVisible ? 'Hide New Draw' : '+ New Draw';
+    }
+
+    toggleButton.addEventListener('click', function () {
+      formCard.style.display = formCard.style.display === 'none' ? 'block' : 'none';
+      setButtonLabel();
+    });
+
+    if (cancelButton) {
+      cancelButton.addEventListener('click', function () {
+        formCard.style.display = 'none';
+        setButtonLabel();
+      });
+    }
+
+    setButtonLabel();
+  })();
+</script>
+
+<%- include('partials/footer') %>

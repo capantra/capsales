@@ -1,0 +1,153 @@
+<%- include('partials/header', { user }) %>
+
+<div class="content">
+  <% const userTypeLabel = (String(user.employment_type || 'employee').toLowerCase() === 'user') ? 'User' : 'Employee'; %>
+  <h1><%= userTypeLabel %> Dashboard</h1>
+  <p style="font-size:0.95rem; color:#6b7280; margin-top:0.3rem; margin-bottom:1.2rem;">
+    Welcome, <strong><%= user.legal_name %></strong>. Use this dashboard to access sales leaderboard views and raffle incentives.
+  </p>
+
+  <% if (statusError) { %>
+    <div class="error" style="margin-bottom:1rem;"><%= statusError %></div>
+  <% } %>
+
+  <% if (statusSuccess) { %>
+    <div style="margin-bottom:1rem; padding:0.6rem 0.8rem; border-radius:0.5rem; border:1px solid rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); color:#166534; font-size:0.9rem;">
+      <%= statusSuccess %>
+    </div>
+  <% } %>
+
+  <div class="card" style="margin-bottom:1rem;">
+    <h2>Raffle Terms & Conditions</h2>
+    <% if (participantTermsAccepted) { %>
+      <p style="margin:0; color:#166534; font-size:0.92rem;">
+        ✅ Acknowledged
+        <% if (participantTermsAcceptedAt) { %>
+          on <%= participantTermsAcceptedAt %>
+        <% } %>
+        <% if (participantTermsVersion) { %>
+          (<%= participantTermsVersion %>)
+        <% } %>
+      </p>
+    <% } else { %>
+      <p style="margin:0 0 0.75rem 0; color:#6b7280; font-size:0.92rem;">
+        You must open and read the full raffle terms before your sales can be converted into raffle entries.
+      </p>
+      <%- include('partials/raffle_terms_ack_modal', { redirectTo: '/user/' }) %>
+    <% } %>
+  </div>
+
+  <% if (String(user.employment_type || 'user').toLowerCase() === 'employee') { %>
+    <div class="card" style="margin-bottom:1rem;">
+      <h2>Commissions Structure Terms & Conditions</h2>
+      <% if (commissionTermsAccepted) { %>
+        <p style="margin:0; color:#166534; font-size:0.92rem;">
+          ✅ Acknowledged
+          <% if (commissionTermsAcceptedAt) { %>
+            on <%= commissionTermsAcceptedAt %>
+          <% } %>
+          <% if (commissionTermsVersion) { %>
+            (<%= commissionTermsVersion %>)
+          <% } %>
+        </p>
+      <% } else { %>
+        <p style="margin:0 0 0.75rem 0; color:#6b7280; font-size:0.92rem;">
+          You must open and read the full commission structure terms to confirm your payroll and commission treatment.
+        </p>
+        <%- include('partials/commission_terms_ack_modal', { redirectTo: '/user/' }) %>
+      <% } %>
+    </div>
+  <% } %>
+
+  <div class="card" style="margin-bottom:1.5rem;">
+    <h2>Dashboard Navigation</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+      <a href="/leaderboard" class="quick-link-card">
+        <div style="font-size: 2rem;">🏆</div>
+        <div style="font-weight: 600;">Sales Leaderboards</div>
+      </a>
+      <a href="/my-incentives" class="quick-link-card">
+        <div style="font-size: 2rem;">🎁</div>
+        <div style="font-weight: 600;">Raffle Area</div>
+      </a>
+      <a href="/my-questionnaire" class="quick-link-card">
+        <div style="font-size: 2rem;">📋</div>
+        <div style="font-weight: 600;">Questionnaire</div>
+      </a>
+      <a href="/my-account" class="quick-link-card">
+        <div style="font-size: 2rem;">⚙️</div>
+        <div style="font-weight: 600;">Profile</div>
+      </a>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem;">
+      <h2 style="margin-top:0;">Raffle & Leaderboard</h2>
+
+      <% if (raffleSummary) { %>
+        <div style="padding:0.8rem; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:0.8rem;">
+          <div style="font-size:0.9rem; color:#6b7280;">Current Draw</div>
+          <div style="font-size:1.1rem; font-weight:700;"><%= raffleSummary.raffle_name %></div>
+          <div style="font-size:0.85rem; color:#4b5563; margin-top:0.25rem;">
+            <strong>Status:</strong> <%= raffleSummary.status %> |
+            <strong>Draw Date:</strong> <%= raffleSummary.draw_date %>
+          </div>
+          <div style="font-size:0.85rem; color:#4b5563; margin-top:0.25rem;">
+            <strong>Your Entries:</strong> <%= raffleSummary.my_entries %> |
+            <strong>Total Entries:</strong> <%= raffleSummary.total_entries %>
+          </div>
+          <% if (raffleSummary.my_win) { %>
+            <div style="margin-top:0.5rem; padding:0.45rem 0.6rem; border-radius:6px; background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.35); color:#166534; font-size:0.85rem;">
+              🎉 Winner: Position <%= raffleSummary.my_win.position %> — <%= raffleSummary.my_win.prize_description || 'Prize' %>
+            </div>
+          <% } %>
+        </div>
+      <% } %>
+
+      <div style="padding:0.8rem; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:0.8rem;">
+        <div style="font-size:0.9rem; color:#6b7280;">General Leaderboard (Current Week)</div>
+        <% if (generalLeaderboard && generalLeaderboard.entries && generalLeaderboard.entries.length > 0) { %>
+          <ol style="margin:0.4rem 0 0 1rem; padding:0;">
+            <% generalLeaderboard.entries.forEach((entry) => { %>
+              <li style="margin-bottom:0.2rem;">
+                <%= entry.legal_name %> — <%= entry.total_sales_count %> sales
+              </li>
+            <% }) %>
+          </ol>
+        <% } else { %>
+          <div style="margin-top:0.4rem; color:#6b7280; font-size:0.85rem;">No leaderboard entries this week yet.</div>
+        <% } %>
+      </div>
+
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <a href="/leaderboard" class="btn">View Sales Leaderboards</a>
+        <a href="/my-incentives" class="btn secondary">Go to Raffle Area</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.quick-link-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: #f8f9fa;
+  border: 2px solid #dee2e6;
+  border-radius: 8px;
+  text-decoration: none;
+  color: #495057;
+  transition: all 0.2s;
+}
+
+.quick-link-card:hover {
+  background: #e9ecef;
+  border-color: #adb5bd;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+</style>
+
+<%- include('partials/footer') %>
